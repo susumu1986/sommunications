@@ -300,6 +300,18 @@ def lala(**kw):
     return Character(**base)
 
 
+def penguin(**kw):
+    """ペンギンの標準設定。まんまるで立ち姿・カメラ側(+Z)向き。"""
+    base = dict(kind="penguin", radius=0.5, x=0.0, z=0.0, yaw=0.0, pose="stand")
+    base.update(kw)
+    return Character(**base)
+
+
+def _quartet(u):
+    return [renren(x=-1.15, yaw=0.3), aiai(x=-0.38, z=-0.15),
+            lala(x=0.38, z=-0.1, yaw=-0.2, tail_wag=0.5), penguin(x=1.15, yaw=-0.35, expression="happy")]
+
+
 def _trio(u):
     return [renren(x=-0.75, yaw=0.3),
             aiai(x=0.0, z=-0.15, tail_wag=0.4),
@@ -339,8 +351,19 @@ LALA_SHEET = [
     Shot("trio", 1, lambda u: Camera((0.0, 0.8, 5.2), (0, 0.6, 0), 34), _trio, STUDIO),
 ]
 
+PENGUIN_SHEET = [
+    _sheet("front", 0.0, penguin), _sheet("3/4", 0.7, penguin), _sheet("side", 1.57, penguin),
+    _sheet("back", 3.14, penguin),
+    _sheet("sleepy", 0.0, penguin, expression="sleepy", head_tilt=0.12),
+    _sheet("cocoa", 0.35, penguin, expression="sleepy", props=("mug",), arm_raise=1.0),
+    _sheet("snorkel", 0.4, penguin, props=("snorkel",), d=3.6, ty=0.66),
+    _sheet("waddle", 0.6, penguin, walk_phase=1.2, head_tilt=0.12, expression="happy"),
+    Shot("all", 1, lambda u: Camera((0.0, 0.85, 6.2), (0, 0.6, 0), 34), _quartet, STUDIO),
+]
+
 SCENES = {"snow": SNOW_SHOTS, "renren": RENREN_SHOTS, "renren_sheet": RENREN_SHEET,
-          "aiai_sheet": AIAI_SHEET, "lala_sheet": LALA_SHEET}
+          "aiai_sheet": AIAI_SHEET, "lala_sheet": LALA_SHEET,
+          "penguin_sheet": PENGUIN_SHEET}
 
 
 def use(name):
