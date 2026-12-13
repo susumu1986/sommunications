@@ -111,6 +111,8 @@ def main():
     ap.add_argument("cmd", choices=["preview", "render", "audio", "encode", "all", "sheet", "lines"])
     ap.add_argument("--scene", default="snow", help="snow / renren / bento（セリフ入り）")
     ap.add_argument("--character", default="renren", help="sheet: renren / aiai / lala / kokoron / cast（全員）")
+    ap.add_argument("--music", default=None, help="BGMの曲調を指定（一覧: python music.py）。省略時は作品ごとの既定")
+    ap.add_argument("--music-seed", type=int, default=None, help="BGMのシード。番号を変えると別のメロディになる")
     ap.add_argument("--width", type=int, default=1920)
     ap.add_argument("--height", type=int, default=1080)
     ap.add_argument("--step", type=int, default=6, help="preview: 何フレームおきに描くか")
@@ -157,7 +159,7 @@ def main():
         render_frames(list(range(n)), args.width, args.height, d, args.workers, args.scene)
     if args.cmd in ("audio", "all", "encode"):
         os.makedirs(out, exist_ok=True)
-        audio.build(wav)
+        audio.build(wav, music_override=args.music, music_seed=args.music_seed)
         print(f"→ {wav}")
     if args.cmd in ("encode", "all", "lines") and has_lines():
         d = compose_frames(d, os.path.join(out, f"final_{args.width}x{args.height}"), list(range(n)))

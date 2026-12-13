@@ -13,3 +13,6 @@
 - To add a new character, put it under `characters/` and add it to `REGISTRY`.
 - **セリフ（吹き出し・字幕）**: `Shot(..., lines=[Line("aiai", "セリフ", 開始秒, 終了秒, style=...)])`。style は bubble / think（心の声）/ subtitle / both。話し手が画面外なら自動で字幕。話しているキャラは自動で口パクする。実装は `overlay.py`。セリフの文言だけ直したときは `python make_video.py lines --scene ...` → `encode` で、3Dを描き直さずに済む。
 - セリフは `characters/CAST.md` の声・性格に合わせて書く（れんれん：明るく頼れるが恋愛だと噛む／あいあい：可愛らしく家庭的／ララ：色っぽいお姉さん口調で面白がる／こころん：のんびり語尾を伸ばす）。見本は scene.py の `BENTO_SHOTS`（`--scene bento`）。
+- **BGM**: `music.py` が曲調（MOODS）×シードで作曲・演奏する。曲調は snow / romance / sunny / kitchen / mischief / healing / flustered / lullaby / march / rain（一覧は `python music.py`、試聴用は `python music.py demo`）。作品ごとの既定は `scene.SCENE_MUSIC`、カットごとに変えるなら `Shot(..., music="mischief")`（0.8秒でクロスフェード）。一時的に変えるなら `make_video.py encode --music healing --music-seed 3`（3D描き直し不要）。
+- キャラのテーマ曲：れんれん=sunny、あいあい=kitchen、ララ=mischief、こころん=healing。照れ・あたふた=flustered、デート=romance。
+

@@ -96,6 +96,7 @@ class Shot:
     look: Look = field(default_factory=Look)
     walking: bool = False
     lines: list = field(default_factory=list)   # セリフ（Line のリスト）
+    music: str = None    # このカットから曲調を変える（music.MOODS の名前）。None なら前のカットのまま
 
 
 # ---------------------------------------------------------------- 動きの部品
@@ -463,11 +464,11 @@ BENTO_SHOTS = [
         Line("aiai", "れんれんくん、お弁当つくってきたの！", 1.4, 3.7),
         Line("renren", "えっ、ぼ、ぼくに！？", 3.7, 5.5),
     ]),
-    Shot("2_lala", 84, _b2_cam, _b2_char, MEADOW, lines=[
+    Shot("2_lala", 84, _b2_cam, _b2_char, MEADOW, music="mischief", lines=[
         Line("lala", "あらあら♡ 顔が真っ赤よ、れんれんくん", 0.2, 2.3),
         Line("renren", "（ど、どうしよう…うれしい…）", 2.1, 3.5, style="think"),
     ]),
-    Shot("3_all", 84, _b3_cam, _b3_char, MEADOW, lines=[
+    Shot("3_all", 84, _b3_cam, _b3_char, MEADOW, music="kitchen", lines=[
         Line("kokoron", "みんなで たべよ〜お", 0.2, 2.2),
         Line("renren", "うん！", 2.2, 3.5),
         Line("aiai", "うん！", 2.3, 3.5),
@@ -660,12 +661,19 @@ SCENES = {"snow": SNOW_SHOTS, "renren": RENREN_SHOTS, "renren_sheet": RENREN_SHE
           "bento": BENTO_SHOTS, "date": DATE_SHOTS}
 
 
+# 作品ごとのBGM（曲調, シード）。曲調の一覧は `python music.py`
+SCENE_MUSIC = {"snow": ("snow", 1), "renren": ("sunny", 1), "bento": ("kitchen", 1),
+               "date": ("romance", 1)}
+CURRENT = "snow"
+
+
 def use(name):
     """使うシーンを切り替える。"""
-    global SHOTS
+    global SHOTS, CURRENT
     if name not in SCENES:
         raise SystemExit(f"シーン '{name}' はありません（{', '.join(SCENES)}）")
     SHOTS = SCENES[name]
+    CURRENT = name
 
 
 def total_frames():

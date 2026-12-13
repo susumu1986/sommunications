@@ -1,4 +1,4 @@
-"""サウンドもすべてPythonで合成：風・雪を踏む足音・オルゴール風の旋律。"""
+"""サウンドもすべてPythonで合成：環境音（風・小鳥・虫）・足音・BGM（music.py で作曲）。"""
 import numpy as np
 from scipy import signal
 from scipy.io import wavfile
@@ -60,49 +60,111 @@ def reverb(x, rng, seconds=2.2):
     return out
 
 
-def build(path, seed=3):
+def soft_step(rng):
+    """土や草の上のやわらかい足音"""
+    n = int(0.12 * SR)
+    noise = rng.standard_normal(n)
+    sos = signal.butter(2, [250 / (SR / 2), 1800 / (SR / 2)], "band", output="sos")
+    x = signal.sosfilt(sos, noise) * _env(n, 0.006, 0.03)
+    thud = np.sin(2 * np.pi * 70 * np.arange(n) / SR) * _env(n, 0.003, 0.025)
+    return x * 0.35 + thud * 0.25
+
+
+def birds(dur, rng):
+    """小鳥のさえずり（昼の草原）"""
+    n = int(dur * SR)
+    out = np.zeros((n, 2))
+    t0 = 0.8
+    while t0 < dur - 1:
+        f0 = rng.uniform(2800, 4200)
+        for k in range(rng.integers(2, 5)):
+            m = int(0.07 * SR)
+            tt = np.arange(m) / SR
+            f = f0 * (1 + 0.25 * np.sin(np.pi * tt / 0.07)) * (1 + 0.1 * k)
+            chirp = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.sin(np.pi * tt / 0.07) ** 2
+            a = int((t0 + k * 0.11) * SR)
+            pan = rng.uniform(0.2, 0.8)
+            e = min(a + m, n)
+            out[a:e, 0] += chirp[:e - a] * (1 - pan) * 0.06
+            out[a:e, 1] += chirp[:e - a] * pan * 0.06
+        t0 += rng.uniform(1.2, 3.0)
+    return out
+
+
+def crickets(dur, rng):
+    """夕方の虫の声（リーリー）"""
+    n = int(dur * SR)
+    t = np.arange(n) / SR
+    out = np.zeros((n, 2))
+    for ch in range(2):
+        f = 4300 + 200 * ch
+        trill = (np.sin(2 * np.pi * 28 * t + ch) > 0.2) * (0.5 + 0.5 * np.sin(2 * np.pi * 0.35 * t + ch * 2) > 0.45)
+        out[:, ch] = np.sin(2 * np.pi * f * t) * trill * 0.012
+    return out
+
+
+def music_plan(override=None, seed=None):
+    """カットごとの曲調 → [(開始秒, 終了秒, 曲調, シード)]"""
+    mood, sd = override or scene.SCENE_MUSIC.get(scene.CURRENT, ("snow", 1))
+    if seed is not None:
+        sd = seed
+    plan, start = [], 0
+    for s in scene.SHOTS:
+        m = override[0] if override else (s.music or mood)
+        mood = m
+        t0 = start / scene.FPS
+        if plan and plan[-1][2] == m:
+            plan[-1][1] = t0 + s.frames / scene.FPS
+        else:
+            plan.append([t0, t0 + s.frames / scene.FPS, m, sd])
+        start += s.frames
+    return plan
+
+
+def build(path, seed=3, music_override=None, music_seed=None):
+    import music
     rng = np.random.default_rng(seed)
     dur = scene.total_frames() / scene.FPS + 1.0
     n = int(dur * SR)
-    mix = wind(dur, rng) * 0.6
+    look = scene.SHOTS[0].look
+    snowy = look.snowy and look.snow_amount > 0 and not look.flowers and not look.park
+
+    # 環境音：雪なら風、草原なら小鳥、夕方の公園なら虫の声
+    if snowy:
+        mix = wind(dur, rng) * 0.6
+    else:
+        mix = wind(dur, rng) * 0.15
+        mix += crickets(dur, rng) if look.park else birds(dur, rng)
 
     steps = np.zeros((n, 2))
     for i, ts in enumerate(scene.footstep_times()):
-        s = footstep(rng) * (0.8 + 0.3 * rng.random())
+        s = (footstep(rng) if snowy else soft_step(rng)) * (0.8 + 0.3 * rng.random())
         a = int(ts * SR)
         pan = 0.5 + 0.15 * (1 if i % 2 else -1)
         end = min(a + len(s), n)
         steps[a:end, 0] += s[: end - a] * (1 - pan)
         steps[a:end, 1] += s[: end - a] * pan
-    mix += steps * 0.9
+    mix += steps * (0.9 if snowy else 0.6)
 
-    # オルゴール風の旋律（ペンタトニック）
-    music = np.zeros((n, 2))
-    base = 523.25
-    scale = [0, 2, 4, 7, 9, 12, 14, 16]
-    melody = [4, 3, 2, 3, 4, 5, 4, 2, 1, 2, 3, 2, 0, 1, 2, 4]
-    cuts = scene.cut_times()
-    start = cuts[1] - 0.3 if len(cuts) > 1 else 0.5
-    beat = 0.42
-    for i, deg in enumerate(melody):
-        ts = start + i * beat
-        if ts > dur - 2.5:
-            break
-        f = base * 2 ** (scale[deg] / 12)
-        c = chime(f) * 0.12
-        a = int(ts * SR)
-        end = min(a + len(c), n)
-        pan = 0.35 + 0.3 * (deg / 7)
-        music[a:end, 0] += c[: end - a] * (1 - pan)
-        music[a:end, 1] += c[: end - a] * pan
-    # 最後のカットで低い和音
-    last = cuts[-1] + 0.2
-    for semi in (0, 7, 16):
-        c = chime(base / 2 * 2 ** (semi / 12), 4.0) * 0.08
-        a = int(last * SR)
-        end = min(a + len(c), n)
-        music[a:end] += c[: end - a, None]
-    mix += music + reverb(music + steps * 0.3, rng)
+    # BGM：カットごとの曲調で作曲し、切り替わりは0.8秒でクロスフェード
+    bgm = np.zeros((n, 2))
+    xf = int(0.8 * SR)
+    plan = music_plan((music_override, music_seed or 1) if music_override else None, music_seed)
+    for k, (t0, t1, mood, sd) in enumerate(plan):
+        last = k == len(plan) - 1
+        seg_end = dur if last else t1 + 0.8
+        delay = 0.3 if k == 0 else 0.0
+        x = music.compose(mood, seg_end - t0, seed=sd, start_delay=delay)
+        a = int(t0 * SR)
+        e = min(a + len(x), n)
+        x = x[:e - a].copy()
+        if k > 0:
+            x[:xf] *= np.linspace(0, 1, min(xf, len(x)))[:, None]
+        if not last and len(x) > xf:
+            x[-xf:] *= np.linspace(1, 0, xf)[:, None]
+        bgm[a:e] += x
+        print(f"  BGM {t0:5.1f}〜{t1:5.1f}秒: {music.MOODS[mood]['name']}（{mood}, seed={sd}）")
+    mix += bgm * 0.55
 
     # フェードイン・アウトと正規化
     fade = np.ones(n)
