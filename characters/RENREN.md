@@ -52,8 +52,10 @@ Implementation: `characters/renren.py`, model sheet: `python make_video.py sheet
 | `props=("bowtie",)` | bow tie (for the stage) |
 | `arm_raise` | 0 = arms down → 1 = **fists clenched in front of his chest** (the "OK, I can do this!" pose) |
 
-## Personality (from the comics)
-Shy and easily flustered. Has a crush on Aiai-chan. Simple-minded: one word from her and he gets fired up. More in `CAST.md`.
+## Personality and voice
+- **Voice: bright, full of energy, dependable** (set by the user)
+- **Reliable, but bad at romance.** Gets flustered around Aiai-chan.
+- From the comics: easily flustered. Has a crush on Aiai-chan. Simple-minded: one word from her and he gets fired up. More in `CAST.md`.
 
 ## Illustration look (Look)
 For his scenes, use `outline=True, toon=0.6` (a brown outline and soft shading).

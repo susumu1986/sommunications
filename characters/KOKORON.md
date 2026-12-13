@@ -6,7 +6,8 @@ Model sheet: `python make_video.py sheet --character kokoron`
 ## Basic info
 - Name: **Kokoron-kun** (癒しペンギンのこころんくん, a comforting penguin)
 - Call him from the app with: `Character(kind="kokoron")`, or the shortcut `scene.kokoron(...)` (**calm closed eyes `expression="sleepy"` by default**)
-- Personality: **the comforting one**. Laid-back and relaxed; just being around him calms everyone down. Likes hot cocoa, naps and the sea.
+- **Voice: gentle and heartwarming** (set by the user)
+- Personality: **the comforting one; just being near him warms your heart**. Laid-back and relaxed; just being around him calms everyone down. Likes hot cocoa, naps and the sea.
 - Direction: keep his movements slow and gentle (small sways, deep breaths, slow blinks).
 - Proportions: **a very round egg-shaped body; the head and body are almost one piece** (hardly any neck). Shorter than the other characters.
 - Pose: standing only. `walk_phase` makes it waddle; adding `head_tilt` makes the waddle feel more natural.

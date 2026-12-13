@@ -5,6 +5,8 @@ Model sheet: `python make_video.py sheet --character aiai`
 
 ## Basic info
 - Name: **Aiai-chan** (うさぎのあいあいちゃん, a bunny)
+- **Voice: cute** (set by the user)
+- **Personality: loves housework and cooking. Has feelings for Renren-kun.**
 - Reference: the white bunny from the four-panel comic. Cheerful and easygoing; friends with Renren-kun (who has a crush on her).
 - Call her from the app with: `Character(kind="aiai")`, or the shortcut `scene.aiai(...)` (standing on two legs by default, `radius=0.54`)
 - Proportions: a round chibi bunny. A little slimmer than Renren-kun. About the same height as him without the ears.

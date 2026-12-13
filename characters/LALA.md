@@ -5,6 +5,8 @@ Model sheet: `python make_video.py sheet --character lala`
 
 ## Basic info
 - Name: **Lala-chan** (小悪魔うさぎのララちゃん, a little imp bunny)
+- **Voice: a sexy big-sister voice** (set by the user)
+- **Amused by the romance between Renren-kun and Aiai-chan**, and enjoys stirring it up.
 - Personality: mischievous and playful. Likes whispering in Renren-kun's ear to tease him. Into marshmallows by the campfire and potion-making.
 - Call her from the app with: `Character(kind="lala")`, or the shortcut `scene.lala(...)` (sitting pose and mischievous open-mouth smile by default)
 - Proportions: a round chibi bunny. Slightly smaller and plumper than Aiai-chan. **Long ears, about as long as Aiai-chan's**, spreading slightly outward.
