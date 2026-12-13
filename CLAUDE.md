@@ -11,3 +11,5 @@
 - To put several characters in one shot, return a list from `Shot.character`.
 - Scenes are listed in `scene.SCENES` (snow / renren / renren_sheet / aiai_sheet / lala_sheet / kokoron_sheet / cast_sheet). Pick one with `--scene`.
 - To add a new character, put it under `characters/` and add it to `REGISTRY`.
+- **セリフ（吹き出し・字幕）**: `Shot(..., lines=[Line("aiai", "セリフ", 開始秒, 終了秒, style=...)])`。style は bubble / think（心の声）/ subtitle / both。話し手が画面外なら自動で字幕。話しているキャラは自動で口パクする。実装は `overlay.py`。セリフの文言だけ直したときは `python make_video.py lines --scene ...` → `encode` で、3Dを描き直さずに済む。
+- セリフは `characters/CAST.md` の声・性格に合わせて書く（れんれん：明るく頼れるが恋愛だと噛む／あいあい：可愛らしく家庭的／ララ：色っぽいお姉さん口調で面白がる／こころん：のんびり語尾を伸ばす）。見本は scene.py の `BENTO_SHOTS`（`--scene bento`）。

@@ -4,7 +4,8 @@
   python make_video.py preview          # 低解像度で全カットを描き、コンタクトシートで確認
   python make_video.py render           # 本番描画（途中で落ちても続きから再開）
   python make_video.py all              # 描画 → 音声合成 → mp4書き出し まで一括
-  python make_video.py encode           # 既にあるフレームと音をmp4にまとめる
+  python make_video.py encode           # 既にあるフレームと音をmp4にまとめる（セリフもここで重ねる）
+  python make_video.py lines            # セリフ（吹き出し・字幕）だけ重ね直す。3Dは描き直さない
   python make_video.py sheet [--character aiai]  # キャラの設定画（正面・横・後ろ・表情）
 
   --scene snow | renren                  # 作品の切り替え（既定: snow）
@@ -81,6 +82,21 @@ def contact_sheet(d, frames, path, cols=6):
     return path
 
 
+def has_lines():
+    return any(getattr(s, "lines", None) for s in scene.SHOTS)
+
+
+def compose_frames(src, dst, frames):
+    """描画済みフレームにセリフ（吹き出し・字幕）を重ねる。3D描画のやり直しは不要。"""
+    import overlay
+    os.makedirs(dst, exist_ok=True)
+    for i in frames:
+        shot, u, start = scene.frame_info(i)
+        img = overlay.compose(Image.open(frame_path(src, i)).convert("RGB"), shot, u, (i - start) / scene.FPS)
+        img.save(frame_path(dst, i))
+    return dst
+
+
 def encode(d, wav, mp4, fps=scene.FPS, crf=18):
     cmd = ["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(fps),
            "-i", os.path.join(d, "frame_%05d.png"), "-i", wav,
@@ -92,8 +108,8 @@ def encode(d, wav, mp4, fps=scene.FPS, crf=18):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["preview", "render", "audio", "encode", "all", "sheet"])
-    ap.add_argument("--scene", default="snow", help="snow / renren")
+    ap.add_argument("cmd", choices=["preview", "render", "audio", "encode", "all", "sheet", "lines"])
+    ap.add_argument("--scene", default="snow", help="snow / renren / bento（セリフ入り）")
     ap.add_argument("--character", default="renren", help="sheet: renren / aiai / lala / kokoron / cast（全員）")
     ap.add_argument("--width", type=int, default=1920)
     ap.add_argument("--height", type=int, default=1080)
@@ -128,6 +144,8 @@ def main():
             if os.path.exists(frame_path(d, i)):
                 os.remove(frame_path(d, i))
         render_frames(frames, w, h, d, args.workers, args.scene)
+        if has_lines():
+            d = compose_frames(d, os.path.join(out, "preview_lines"), frames)
         p = contact_sheet(d, frames, os.path.join(out, "contact_sheet.png"))
         print(f"→ {p}")
         return
@@ -141,6 +159,9 @@ def main():
         os.makedirs(out, exist_ok=True)
         audio.build(wav)
         print(f"→ {wav}")
+    if args.cmd in ("encode", "all", "lines") and has_lines():
+        d = compose_frames(d, os.path.join(out, f"final_{args.width}x{args.height}"), list(range(n)))
+        print(f"→ セリフを重ねました: {d}")
     if args.cmd in ("encode", "all"):
         print(f"→ {encode(d, wav, mp4)}")
 

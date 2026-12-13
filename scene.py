@@ -72,6 +72,19 @@ class Look:
 
 
 @dataclass
+class Line:
+    """セリフ1つ。start/end はそのカットの頭からの秒数。
+    speaker: "renren" / "aiai" / "lala" / "kokoron" / None(ナレーション)
+    style: "bubble"(吹き出し) / "think"(心の声) / "subtitle"(字幕) / "both"
+    """
+    speaker: object
+    text: str
+    start: float
+    end: float
+    style: str = "bubble"
+
+
+@dataclass
 class Shot:
     name: str
     frames: int
@@ -79,6 +92,7 @@ class Shot:
     character: callable
     look: Look = field(default_factory=Look)
     walking: bool = False
+    lines: list = field(default_factory=list)   # セリフ（Line のリスト）
 
 
 # ---------------------------------------------------------------- 動きの部品
@@ -384,9 +398,84 @@ CAST_SHEET = [
     Shot("all", 1, lambda u: Camera((0.0, 0.85, 6.2), (0, 0.6, 0), 34), _lineup, STUDIO),
 ]
 
+
+# ---------------------------------------------------------------- セリフ入りの短編「お弁当」
+# CAST.md の関係そのまま：あいあいちゃんの手作り弁当に、恋愛下手なれんれんくんがあたふた。
+# ララちゃんは面白がってからかい、こころんくんがみんなを和ませる。
+
+def _blink(t, period=3.1, off=0.0):
+    k = (t + off) % period
+    return 0.0 if k < 0.12 else 1.0
+
+
+def _b1_cam(u):
+    e = smooth(u)
+    return Camera(pos=lerp3((0.0, 0.95, 3.6), (0.0, 0.9, 3.2), e), target=(0, 0.62, 0), fov=32)
+
+
+def _b1_char(u):
+    t = u * 131 / FPS
+    surprised = smooth((t - 3.7) / 0.3)
+    return [renren(x=-0.5, yaw=0.45, pose="stand", blink=_blink(t),
+                   bob=0.06 * math.sin(min(max(t - 3.7, 0), 0.5) * 2 * math.pi) ** 2,
+                   head_tilt=-0.12 * surprised, tail_wag=0.5 + 0.5 * math.sin(t * 9) * surprised),
+            aiai(x=0.5, yaw=-0.45, arm_raise=smooth((t - 1.3) / 0.4) - smooth((t - 3.9) / 0.5), blink=_blink(t, 2.7, 1.0),
+                 head_tilt=0.1 * math.sin(t * 2.0), tail_wag=0.3)]
+
+
+def _b2_cam(u):
+    e = smooth(u)
+    return Camera(pos=lerp3((0.75, 0.75, 2.6), (0.6, 0.72, 2.3), e), target=(0.1, 0.55, 0), fov=34)
+
+
+def _b2_char(u):
+    t = u * 83 / FPS
+    return [lala(x=0.5, z=0.35, yaw=-0.25, expression="smug", blink=1.0,
+                 tail_wag=0.5 + 0.5 * math.sin(t * 3.0), head_tilt=-0.12),
+            renren(x=-0.45, z=-0.35, yaw=0.5, pose="stand", blink=_blink(t, 2.3),
+                   look_up=-0.3, head_tilt=0.08 * math.sin(t * 7), tail_wag=0.5 + 0.5 * math.sin(t * 12))]
+
+
+def _b3_cam(u):
+    e = smooth(u)
+    return Camera(pos=lerp3((0.0, 1.0, 4.4), (0.0, 0.95, 4.1), e), target=(0, 0.6, 0), fov=34)
+
+
+def _b3_char(u):
+    t = u * 83 / FPS
+    yay = smooth((t - 2.2) / 0.25)
+    hop = 0.08 * abs(math.sin((t - 2.2) * 6)) * yay * (t < 3.2)
+    return [renren(x=-1.15, yaw=0.3, pose="stand", expression="happy" if yay > 0.5 else "normal",
+                   blink=_blink(t), bob=hop, tail_wag=0.5 + 0.5 * math.sin(t * 10)),
+            aiai(x=-0.38, z=-0.15, expression="happy" if yay > 0.5 else "normal", blink=_blink(t, 2.9, 0.7),
+                 bob=hop, arm_raise=yay),
+            lala(x=0.38, z=-0.1, yaw=-0.2, expression="smug", tail_wag=0.5 + 0.5 * math.sin(t * 3)),
+            kokoron(x=1.15, yaw=-0.3, expression="happy", squash=1 + 0.03 * math.sin(t * 2.2),
+                    head_tilt=0.12 * math.sin(t * 1.6))]
+
+
+BENTO_SHOTS = [
+    Shot("1_bento", 132, _b1_cam, _b1_char, MEADOW, lines=[
+        Line(None, "ある はれた日の おひるどき", 0.0, 1.5, style="subtitle"),
+        Line("aiai", "れんれんくん、お弁当つくってきたの！", 1.4, 3.7),
+        Line("renren", "えっ、ぼ、ぼくに！？", 3.7, 5.5),
+    ]),
+    Shot("2_lala", 84, _b2_cam, _b2_char, MEADOW, lines=[
+        Line("lala", "あらあら♡ 顔が真っ赤よ、れんれんくん", 0.2, 2.3),
+        Line("renren", "（ど、どうしよう…うれしい…）", 2.1, 3.5, style="think"),
+    ]),
+    Shot("3_all", 84, _b3_cam, _b3_char, MEADOW, lines=[
+        Line("kokoron", "みんなで たべよ〜お", 0.2, 2.2),
+        Line("renren", "うん！", 2.2, 3.5),
+        Line("aiai", "うん！", 2.3, 3.5),
+    ]),
+]
+
+
 SCENES = {"snow": SNOW_SHOTS, "renren": RENREN_SHOTS, "renren_sheet": RENREN_SHEET,
           "aiai_sheet": AIAI_SHEET, "lala_sheet": LALA_SHEET,
-          "kokoron_sheet": KOKORON_SHEET, "cast_sheet": CAST_SHEET}
+          "kokoron_sheet": KOKORON_SHEET, "cast_sheet": CAST_SHEET,
+          "bento": BENTO_SHOTS}
 
 
 def use(name):
@@ -399,6 +488,20 @@ def use(name):
 
 def total_frames():
     return sum(s.frames for s in SHOTS)
+
+
+def characters_at(shot, u):
+    """そのフレームのキャラ。セリフを話しているキャラは口が自動で動く（口パク）。"""
+    ch = shot.character(u)
+    if not shot.lines:
+        return ch
+    import overlay
+    t = u * (shot.frames - 1) / FPS
+    for c in (ch if isinstance(ch, (list, tuple)) else [ch]):
+        m = overlay.mouth_for(shot, t, c.kind)
+        if m is not None:
+            c.mouth_open = m
+    return ch
 
 
 def frame_info(i):

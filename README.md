@@ -37,3 +37,20 @@ python make_video.py all --scene renren       # → output/renren/movie_1920x108
 
 Blenderがあるマシンなら、`renderer.render_frame` を「Blenderの `bpy` でシーンを組んで
 Cyclesで1枚描く」処理に差し替えれば、残りの仕組み（カット管理・再開・音・書き出し）はそのまま使えます。
+
+## セリフ（吹き出し・字幕）
+
+```python
+from scene import Shot, Line
+Shot("1_bento", 132, カメラ, キャラ, MEADOW, lines=[
+    Line(None, "ある はれた日の おひるどき", 0.0, 1.5, style="subtitle"),   # ナレーション字幕
+    Line("aiai", "れんれんくん、お弁当つくってきたの！", 1.4, 3.7),          # 吹き出し
+    Line("renren", "（ど、どうしよう…）", 2.1, 3.5, style="think"),           # 心の声
+])
+```
+
+- 吹き出しは話しているキャラの頭を自動で追いかけ、他のキャラの顔や吹き出しを避けて置かれます。
+- 文字は1秒に14文字ずつ出て、そのあいだ話し手の口が動きます（口パク）。
+- 話し手が画面の外にいるときは、名前札つきの字幕になります。
+- 改行は自動（句読点の後ろで切る）。`\n` で手動改行もできます。
+- セリフは描画後に重ねるので、文言だけ直すなら `python make_video.py lines --scene bento` → `python make_video.py encode --scene bento` で3Dは描き直しません。

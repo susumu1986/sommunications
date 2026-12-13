@@ -376,7 +376,8 @@ def draw_outline(col, t, hit, hi, mat, cmats, w, h):
 
 def render_frame(shot, u, time_s, w, h, max_steps=110):
     cam = shot.camera(u)
-    ch = shot.character(u)
+    import scene as _scene
+    ch = _scene.characters_at(shot, u) if hasattr(_scene, "characters_at") else shot.character(u)
     look = shot.look
     world = World(ch, look)
     sun = norm(np.array(look.sun_dir, F))
