@@ -1,10 +1,10 @@
-# White bunny "Ai-chan" — character design notes
+# White bunny "Aiai-chan" — character design notes
 
-Design rules for drawing Ai-chan in 3D. Implementation: `characters/aiai.py`
+Design rules for drawing Aiai-chan in 3D. Implementation: `characters/aiai.py`
 Model sheet: `python make_video.py sheet --character aiai`
 
 ## Basic info
-- Name: **Ai-chan** (うさぎのあいあいちゃん, a bunny)
+- Name: **Aiai-chan** (うさぎのあいあいちゃん, a bunny)
 - Reference: the white bunny from the four-panel comic. Cheerful and easygoing; friends with Renren-kun (who has a crush on her).
 - Call her from the app with: `Character(kind="aiai")`, or the shortcut `scene.aiai(...)` (standing on two legs by default, `radius=0.54`)
 - Proportions: a round chibi bunny. A little slimmer than Renren-kun. About the same height as him without the ears.

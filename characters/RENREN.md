@@ -8,7 +8,7 @@ Implementation: `characters/renren.py`, model sheet: `python make_video.py sheet
 - Name: **Renren-kun** (柴犬れんれんくん, a Shiba Inu)
 - Call him from the app with: `Character(kind="renren")`, or the shortcut `scene.renren(...)`
 - Proportions: about 2 heads tall, a **round** chibi with a big head. Two poses: **sitting (`pose="sit"`) and standing on two legs (`pose="stand"`)**.
-- Reference: the brown Shiba from the four-panel comic (shy, kind-hearted; a bit flustered around Ai-chan, the bunny).
+- Reference: the brown Shiba from the four-panel comic (shy, kind-hearted; a bit flustered around Aiai-chan, the bunny).
 - Size: `radius=0.5` gives a sitting height of about 1.1 and a standing height of about 1.25. Scale him with `radius`.
 
 ## Colors (taken from the source illustrations)
@@ -53,7 +53,7 @@ Implementation: `characters/renren.py`, model sheet: `python make_video.py sheet
 | `arm_raise` | 0 = arms down → 1 = **fists clenched in front of his chest** (the "OK, I can do this!" pose) |
 
 ## Personality (from the comics)
-Shy and easily flustered. Has a crush on Ai-chan. Simple-minded: one word from her and he gets fired up. More in `CAST.md`.
+Shy and easily flustered. Has a crush on Aiai-chan. Simple-minded: one word from her and he gets fired up. More in `CAST.md`.
 
 ## Illustration look (Look)
 For his scenes, use `outline=True, toon=0.6` (a brown outline and soft shading).
