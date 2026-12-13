@@ -1,0 +1,461 @@
+"""NumPyだけで動く3Dレンダラー（SDFレイマーチング）。
+
+形はすべて数式（符号付き距離関数）で表現しているので、
+モデリングデータも外部テクスチャも不要です。
+"""
+import math
+import numpy as np
+
+from scene import Character, Look
+from characters import make_character
+
+F = np.float32
+
+# マテリアルID
+GROUND, BODY, EYE, SCARF, TREE, TRUNK, CHEEK = 1, 2, 3, 4, 5, 6, 7
+ALBEDO = {
+    GROUND: (0.92, 0.94, 0.98),
+    BODY: (0.97, 0.93, 0.86),
+    EYE: (0.03, 0.03, 0.05),
+    SCARF: (0.78, 0.12, 0.12),
+    TREE: (0.09, 0.24, 0.17),
+    TRUNK: (0.25, 0.16, 0.1),
+    CHEEK: (0.98, 0.55, 0.55),
+}
+
+
+def norm(v):
+    return v / np.linalg.norm(v, axis=-1, keepdims=True)
+
+
+def length(v):
+    return np.sqrt(np.sum(v * v, axis=-1))
+
+
+def hash2(ix, iz, seed):
+    v = np.sin(ix * 127.1 + iz * 311.7 + seed * 74.7) * 43758.5453
+    return v - np.floor(v)
+
+
+# ---------------------------------------------------------------- 地形・木
+
+GROUND_AMP = [1.0]  # Look.ground_amp をフレームごとに設定
+
+
+def ground_height(x, z):
+    if GROUND_AMP[0] == 0:
+        return np.zeros_like(x) if np.ndim(x) else np.float32(0)
+    h = 0.15 * np.sin(0.35 * x + 0.2) * np.cos(0.3 * z)
+    h += 0.06 * np.sin(0.9 * x + 1.3 * z)
+    h -= 0.12 * np.exp(-x * x / 3.0)  # 小道のくぼみ
+    return h * GROUND_AMP[0]
+
+
+def sd_cone(px, py, pz, base, h, r):
+    q = np.sqrt(px * px + pz * pz)
+    yy = py - base
+    side = (q - r * (1.0 - yy / h)) / np.sqrt(1 + (r / h) ** 2)
+    return np.maximum(side, np.maximum(-yy, yy - h))
+
+
+def sd_trees(p):
+    cell = 5.0
+    ix = np.floor(p[:, 0] / cell)
+    iz = np.floor(p[:, 2] / cell)
+    cx = (ix + 0.5) * cell + (hash2(ix, iz, 1) - 0.5) * 2.0
+    cz = (iz + 0.5) * cell + (hash2(ix, iz, 2) - 0.5) * 2.0
+    lx, lz = p[:, 0] - cx, p[:, 2] - cz
+    y = p[:, 1]
+    size = 0.8 + 0.6 * hash2(ix, iz, 3)
+    d1 = sd_cone(lx, y, lz, 0.5 * size, 2.4 * size, 1.25 * size)
+    d2 = sd_cone(lx, y, lz, 1.6 * size, 2.0 * size, 0.95 * size)
+    d3 = sd_cone(lx, y, lz, 2.6 * size, 1.6 * size, 0.65 * size)
+    leaves = np.minimum(np.minimum(d1, d2), d3)
+    trunk = np.maximum(np.sqrt(lx * lx + lz * lz) - 0.16 * size, y - 0.8 * size)
+    # 小道の近くと一部のセルには木を置かない
+    empty = (np.abs(cx) < 2.8) | (hash2(ix, iz, 4) < 0.15)
+    leaves = np.where(empty, 1e3, leaves)
+    trunk = np.where(empty, 1e3, trunk)
+    # セルをまたぐ取りこぼし防止に、セル境界までの距離で上限を付ける
+    edge = 0.5 * cell - np.maximum(np.abs(p[:, 0] - (ix + 0.5) * cell),
+                                   np.abs(p[:, 2] - (iz + 0.5) * cell)) + 0.6
+    leaves = np.minimum(leaves, np.maximum(edge, 0.25))
+    return leaves, trunk
+
+
+# ---------------------------------------------------------------- キャラクター
+
+class CharGeo:
+    """フレームごとのキャラクター形状パラメータを前計算する。"""
+
+    def __init__(self, c: Character):
+        self.c = c
+        r = c.radius
+        sy = c.squash
+        sxz = 1.0 / math.sqrt(sy)
+        gy = float(ground_height(np.array(c.x), np.array(c.z)))
+        self.r, self.sy, self.sxz = r, sy, sxz
+        self.center = np.array([c.x, gy + r * sy + c.bob - 0.04, c.z], F)
+        f = np.array([math.sin(c.yaw), 0, math.cos(c.yaw)], F)
+        right = np.array([f[2], 0, -f[0]], F)
+        up = np.array([0, 1, 0], F)
+        self.f, self.right = f, right
+
+        def surf(dirv, k=1.0):
+            d = dirv / np.linalg.norm(dirv)
+            return self.center + np.array([d[0] * r * sxz, d[1] * r * sy, d[2] * r * sxz], F) * k
+
+        lu = 0.18 + 0.25 * c.look_up
+        self.eyes = [surf(f * 0.92 + right * s * 0.33 + up * lu, 0.985) for s in (-1, 1)]
+        self.cheeks = [surf(f * 0.85 + right * s * 0.55 + up * (lu - 0.28), 0.95) for s in (-1, 1)]
+        self.blink = max(c.blink, 0.08)
+        self.scarf_y = self.center[1] - 0.3 * r * sy
+        self.scarf_R = r * sxz * math.sqrt(1 - 0.3 ** 2) + 0.01
+        # 頭の上の小さな芽（キャラのアクセント）
+        self.sprout = self.center + np.array([0, r * sy + 0.04, 0], F)
+
+    mats = (BODY, EYE, CHEEK, SCARF, TREE)
+    outline_mats = (BODY, EYE, CHEEK, SCARF)
+    colorize = None
+
+    @property
+    def bound(self):
+        return self.r * 2.2
+
+    def sdf(self, p):
+        parts = np.stack(self._sdf(p), 0)
+        return parts.min(0), np.array(self.mats)[parts.argmin(0)]
+
+    def _sdf(self, p):
+        q = p - self.center
+        e = np.stack([q[:, 0] / self.sxz, q[:, 1] / self.sy, q[:, 2] / self.sxz], -1)
+        body = (length(e) - self.r) * min(self.sy, self.sxz)
+
+        eye = np.full(len(p), 1e3, F)
+        for ec in self.eyes:
+            d = p - ec
+            d = np.stack([d[:, 0], d[:, 1] / self.blink, d[:, 2]], -1)
+            eye = np.minimum(eye, (length(d) - 0.068) * self.blink)
+
+        cheek = np.full(len(p), 1e3, F)
+        for cc in self.cheeks:
+            d = p - cc
+            d = np.stack([d[:, 0], d[:, 1] * 1.6, d[:, 2]], -1)
+            cheek = np.minimum(cheek, (length(d) - 0.075) / 1.6)
+
+        tx = np.sqrt(q[:, 0] ** 2 + q[:, 2] ** 2) - self.scarf_R
+        ty = p[:, 1] - self.scarf_y
+        scarf = np.sqrt(tx * tx + ty * ty * 2.5) / 1.6 - 0.045
+
+        s = p - self.sprout
+        stem = np.maximum(np.sqrt(s[:, 0] ** 2 + s[:, 2] ** 2) - 0.025, np.abs(s[:, 1] - 0.06) - 0.08)
+        leaf_c = self.sprout + np.array([0.07, 0.15, 0], F)
+        l = p - leaf_c
+        leaf = length(np.stack([l[:, 0] * 0.7, l[:, 1] * 1.8, l[:, 2] * 1.4], -1)) * 0.55 - 0.035
+        sprout = np.minimum(stem, leaf)
+
+        return body, eye, cheek, scarf, sprout
+
+
+# ---------------------------------------------------------------- シーン合成
+
+class World:
+    def __init__(self, ch: Character, look: Look):
+        GROUND_AMP[0] = look.ground_amp
+        self.trees = look.trees
+        self.char = None
+        if ch.visible:
+            self.char = (CharGeo(ch) if ch.kind == "mochi"
+                         else make_character(ch, ground_height))
+
+    def map(self, p, want_mat=False):
+        g = (p[:, 1] - ground_height(p[:, 0], p[:, 2])) * 0.8
+        d = g
+        mat = np.full(len(p), GROUND)
+        if self.trees:
+            leaves, trunk = sd_trees(p)
+            mat = np.where(leaves < d, TREE, mat)
+            d = np.minimum(d, leaves)
+            mat = np.where(trunk < d, TRUNK, mat)
+            d = np.minimum(d, trunk)
+        if self.char is not None:
+            # 遠くの点はバウンディング球の距離で済ませる（高速化）
+            cdist = length(p - self.char.center) - self.char.bound
+            near = cdist < 0.3
+            cd = cdist + 0.3
+            cm = np.full(len(p), GROUND)
+            if near.any():
+                dn, mn = self.char.sdf(p[near])
+                cd[near], cm[near] = dn, mn
+            mat = np.where(cd < d, cm, mat)
+            d = np.minimum(d, cd)
+        if not want_mat:
+            return d
+        return d, mat
+
+
+def normal(world, p, eps=0.002):
+    ex = np.array([eps, 0, 0], F)
+    ey = np.array([0, eps, 0], F)
+    ez = np.array([0, 0, eps], F)
+    n = np.stack([
+        world.map(p + ex) - world.map(p - ex),
+        world.map(p + ey) - world.map(p - ey),
+        world.map(p + ez) - world.map(p - ez),
+    ], -1)
+    return norm(n + 1e-9)
+
+
+def soft_shadow(world, p, l, steps=22, k=10.0):
+    res = np.ones(len(p), F)
+    t = np.full(len(p), 0.03, F)
+    idx = np.arange(len(p))
+    for _ in range(steps):
+        d = world.map(p[idx] + l * t[idx, None])
+        res[idx] = np.minimum(res[idx], k * d / t[idx])
+        t[idx] += np.clip(d, 0.03, 0.6)
+        keep = (res[idx] > 0.01) & (t[idx] < 12)
+        idx = idx[keep]
+        if idx.size == 0:
+            break
+    return np.clip(res, 0, 1)
+
+
+def ambient_occlusion(world, p, n):
+    occ = np.zeros(len(p), F)
+    w = 1.0
+    for i in range(1, 5):
+        h = 0.06 * i
+        occ += (h - world.map(p + n * h)) * w
+        w *= 0.6
+    return np.clip(1 - 2.5 * occ, 0, 1)
+
+
+# ---------------------------------------------------------------- 描画本体
+
+FLOWER_COLS = np.array([(1.0, 0.62, 0.75), (1.0, 1.0, 1.0), (1.0, 0.86, 0.3),
+                        (0.78, 0.6, 0.95), (1.0, 0.5, 0.55)], F)
+
+
+def paint_flowers(p, alb):
+    """地面に小さな花を散らす（セルごとに乱数で配置）。"""
+    cell = 0.32
+    ix, iz = np.floor(p[:, 0] / cell), np.floor(p[:, 2] / cell)
+    has = hash2(ix, iz, 11) < 0.45
+    cx = (ix + 0.25 + 0.5 * hash2(ix, iz, 12)) * cell
+    cz = (iz + 0.25 + 0.5 * hash2(ix, iz, 13)) * cell
+    r = np.sqrt((p[:, 0] - cx) ** 2 + (p[:, 2] - cz) ** 2)
+    size = 0.035 + 0.03 * hash2(ix, iz, 14)
+    kind = (hash2(ix, iz, 15) * len(FLOWER_COLS)).astype(int) % len(FLOWER_COLS)
+    petal = has & (r < size)
+    alb[petal] = FLOWER_COLS[kind[petal]]
+    alb[has & (r < size * 0.35)] = (1.0, 0.8, 0.25)
+    # 草のむら
+    g = 0.88 + 0.12 * np.sin(p[:, 0] * 3.1 + np.sin(p[:, 2] * 2.3)) * np.sin(p[:, 2] * 2.7)
+    alb[~petal] *= g[~petal, None]
+
+
+def camera_rays(cam, w, h):
+    ro = np.array(cam.pos, F)
+    fwd = norm(np.array(cam.target, F) - ro)
+    right = norm(np.cross(fwd, np.array([0, 1, 0], F)))
+    up = np.cross(right, fwd)
+    th = math.tan(math.radians(cam.fov) / 2)
+    xs = (np.arange(w, dtype=F) + 0.5) / w * 2 - 1
+    ys = 1 - (np.arange(h, dtype=F) + 0.5) / h * 2
+    X, Y = np.meshgrid(xs * th * w / h, ys * th)
+    rd = fwd + X[..., None] * right + Y[..., None] * up
+    return ro, norm(rd.reshape(-1, 3)).astype(F), (fwd, right, up, th)
+
+
+def sky(rd, look: Look, sun):
+    t = np.clip(rd[:, 1], 0, 1)[:, None] ** 0.6
+    col = np.array(look.sky_horizon, F) * (1 - t) + np.array(look.sky_top, F) * t
+    s = np.clip(rd @ sun, 0, 1)[:, None]
+    col += np.array(look.sun_col, F) * (0.35 * s ** 8 + 0.8 * s ** 200)
+    return col
+
+
+def snow_particles(time_s, ro, look: Look, seed=7):
+    rng = np.random.default_rng(seed)
+    n = look.snow_amount
+    box = np.array([24, 12, 24], F)
+    base = rng.random((n, 3), dtype=F) * box
+    speed = (0.5 + rng.random(n, dtype=F) * 0.6)
+    phase = rng.random(n, dtype=F) * 6.28
+    pos = base.copy()
+    pos[:, 1] -= speed * time_s
+    pos[:, 0] += 0.3 * np.sin(time_s * 1.1 + phase) + 0.25 * time_s
+    pos[:, 2] += 0.3 * np.cos(time_s * 0.8 + phase)
+    # カメラを中心とした箱の中で循環させる
+    origin = ro - box / 2
+    pos = np.mod(pos - origin, box) + origin
+    size = 0.012 + 0.02 * rng.random(n, dtype=F) ** 3
+    return pos, size
+
+
+def splat_snow(img, tmap, pos, size, ro, basis, w, h, look):
+    fwd, right, up, th = basis
+    v = pos - ro
+    z = v @ fwd
+    ok = z > 0.15
+    v, z, size = v[ok], z[ok], size[ok]
+    sx = (v @ right) / (z * th * w / h)
+    sy = (v @ up) / (z * th)
+    px = (sx + 1) * 0.5 * w
+    py = (1 - sy) * 0.5 * h
+    rpx = np.clip(size / (z * th) * 0.5 * h, 0.6, 6)
+    inside = (px > -8) & (px < w + 8) & (py > -8) & (py < h + 8)
+    px, py, rpx, dist = px[inside], py[inside], rpx[inside], length(v[inside])
+    fog = np.exp(-dist * look.fog_density * 1.2)
+    acc = np.zeros(w * h, F)
+    rmax = int(math.ceil(rpx.max())) + 1 if len(rpx) else 1
+    cx, cy = np.floor(px).astype(int), np.floor(py).astype(int)
+    for oy in range(-rmax, rmax + 1):
+        for ox in range(-rmax, rmax + 1):
+            X, Y = cx + ox, cy + oy
+            good = (X >= 0) & (X < w) & (Y >= 0) & (Y < h)
+            if not good.any():
+                continue
+            Xg, Yg = X[good], Y[good]
+            lin = Yg * w + Xg
+            dx = Xg + 0.5 - px[good]
+            dy = Yg + 0.5 - py[good]
+            r = rpx[good]
+            wgt = np.exp(-(dx * dx + dy * dy) / (r * r)) * fog[good] * 0.9
+            wgt *= dist[good] < tmap[lin]  # 物体の後ろの雪は描かない
+            np.add.at(acc, lin, wgt)
+    acc = np.clip(acc, 0, 1)[:, None]
+    return img * (1 - acc) + np.array(look.particle_col, F) * acc
+
+
+def draw_outline(col, t, hit, hi, mat, cmats, w, h):
+    mbuf = np.zeros(w * h, np.int32)
+    mbuf[hi] = mat
+    mbuf = mbuf.reshape(h, w)
+    tb = t.reshape(h, w)
+    ischar = np.isin(mbuf, cmats)
+    # 毛のパーツ同士（頭と耳など）はつながっているので同じグループ扱い
+    grp = np.where(ischar, mbuf, 0)
+    grp = np.where((grp >= 20) & (grp <= 26), 20, grp)
+    edge = np.zeros((h, w), bool)
+    thick = max(1, round(h / 220))
+    for dy, dx in [(0, k) for k in range(1, thick + 1)] + [(k, 0) for k in range(1, thick + 1)]:
+        a_g, b_g = grp[: h - dy, : w - dx], grp[dy:, dx:]
+        a_t, b_t = tb[: h - dy, : w - dx], tb[dy:, dx:]
+        a_c, b_c = ischar[: h - dy, : w - dx], ischar[dy:, dx:]
+        jump = np.abs(a_t - b_t) / np.minimum(a_t, b_t) > 0.06
+        e = (a_c | b_c) & ((a_g != b_g) | jump)
+        edge[: h - dy, : w - dx] |= e & (a_t <= b_t)
+        edge[dy:, dx:] |= e & (b_t < a_t)
+    out = col.reshape(h, w, 3)
+    out[edge] = out[edge] * 0.15 + np.array((0.42, 0.24, 0.12), F) * 0.85
+    return out.reshape(-1, 3)
+
+
+def render_frame(shot, u, time_s, w, h, max_steps=110):
+    cam = shot.camera(u)
+    ch = shot.character(u)
+    look = shot.look
+    world = World(ch, look)
+    sun = norm(np.array(look.sun_dir, F))
+
+    ro, rd, basis = camera_rays(cam, w, h)
+    n_rays = len(rd)
+    far = 60.0
+    t = np.full(n_rays, 0.05, F)
+    hit = np.zeros(n_rays, bool)
+    idx = np.arange(n_rays)
+    for _ in range(max_steps):
+        p = ro + rd[idx] * t[idx, None]
+        d = world.map(p)
+        t[idx] += d * 0.85
+        done = d < 0.0008 * t[idx] + 0.0006
+        hit[idx[done]] = True
+        gone = t[idx] > far
+        idx = idx[~(done | gone)]
+        if idx.size == 0:
+            break
+    # ステップ上限まで収束しなかったレイも、遠方でなければ当たり扱い（縞模様対策）
+    hit[idx[t[idx] < far * 0.9]] = True
+    t[~hit] = far
+
+    col = sky(rd, look, sun)
+    hi = np.nonzero(hit)[0]
+    if hi.size:
+        p = ro + rd[hi] * t[hi, None]
+        _, mat = world.map(p, want_mat=True)
+        n = normal(world, p)
+        alb = np.zeros((len(hi), 3), F)
+        for m, c in ALBEDO.items():
+            alb[mat == m] = c
+        alb[mat == GROUND] = look.ground_col
+        alb[mat == TREE] = look.tree_col
+        if look.flowers:
+            gsel = mat == GROUND
+            sub = alb[gsel]
+            paint_flowers(p[gsel], sub)
+            alb[gsel] = sub
+        is_char = np.zeros(len(hi), bool)
+        if world.char is not None:
+            is_char = np.isin(mat, world.char.mats)
+            if world.char.colorize is not None and is_char.any():
+                alb[is_char] = world.char.colorize(p[is_char], n[is_char], mat[is_char])
+        # 木の上向きの面には雪が積もる
+        patch = (np.sin(p[:, 0] * 6.1) * np.sin(p[:, 1] * 8.3 + 1.0) * np.sin(p[:, 2] * 5.7)
+                 + 0.5 * np.sin(p[:, 0] * 17.0 + p[:, 2] * 13.0))
+        snowy = look.snowy & (mat == TREE) & (n[:, 1] > 0.3) & (patch > 0.05 - 0.6 * (n[:, 1] - 0.45))
+        alb[snowy] = (0.9, 0.93, 0.97)
+        shadow = soft_shadow(world, p + n * 0.01, sun)
+        ao = ambient_occlusion(world, p, n)
+        dif = np.clip(n @ sun, 0, 1) * shadow
+        skyl = (0.55 + 0.45 * n[:, 1]) * ao
+        bounce = np.clip(-n[:, 1], 0, 1) * 0.25 * ao  # 雪からの照り返し
+        light = (dif[:, None] * np.array(look.sun_col, F) * 1.25
+                 + skyl[:, None] * np.array(look.sky_top, F) * 0.9
+                 + bounce[:, None] * np.array([0.9, 0.92, 1.0], F))
+        if look.toon > 0:
+            # イラスト風：キャラの陰影を平らに寄せる
+            lum = light.mean(-1, keepdims=True)
+            soft = 0.78 + 0.32 * np.clip(lum, 0, 1.2) / 1.2
+            flat = np.array(look.sun_col, F) * 0.35 + 0.65
+            tl = (soft * flat)
+            light = np.where(is_char[:, None], light * (1 - look.toon) + tl * look.toon, light)
+        c = alb * light
+        # 目はツヤ（ハイライト）
+        refl = rd[hi] - 2 * (rd[hi] * n).sum(-1, keepdims=True) * n
+        spec = np.clip(refl @ sun, 0, 1) ** 60
+        gloss = np.where(mat == EYE, 1.5, np.where(mat == BODY, 0.12, 0.05))
+        gloss = np.where(is_char & (mat != EYE) & (mat != BODY), 0.0, gloss)
+        c += (spec * gloss * shadow)[:, None]
+        # 体のふち（リムライト）
+        rim = np.clip(1 + (rd[hi] * n).sum(-1), 0, 1) ** 3 * ((mat == BODY) * 0.25 + is_char * 0.1)
+        c += rim[:, None]
+        col[hi] = c
+
+    # 霧（距離＋高さ）
+    pos_y = ro[1] + rd[:, 1] * t
+    dens = look.fog_density * (1 + 1.5 * np.exp(-np.clip(pos_y, 0, None) * 0.8))
+    fog = 1 - np.exp(-t * dens)
+    fog[~hit] = 0.2  # 空にも薄く霧をかける
+    fogc = np.array(look.fog_col, F) + np.array(look.sun_col, F) * 0.15 * np.clip(rd @ sun, 0, 1)[:, None] ** 4
+    col = col * (1 - fog[:, None]) + fogc * fog[:, None]
+
+    # 輪郭線（キャラの外形・パーツの境目に茶色の線）
+    if look.outline and world.char is not None and hi.size:
+        col = draw_outline(col, t, hit, hi, mat, world.char.outline_mats, w, h)
+
+    # 雪・花びら
+    pos, size = snow_particles(time_s, ro, look)
+    col = splat_snow(col, t, pos, size, ro, basis, w, h, look)
+
+    # トーンマップ・ガンマ・ビネット・粒子
+    img = col.reshape(h, w, 3)
+    img = img / (1 + 0.25 * img)
+    img = np.clip(img, 0, 1) ** (1 / 1.15)
+    yy, xx = np.mgrid[0:h, 0:w]
+    vig = 1 - 0.28 * (((xx / w - 0.5) ** 2 + (yy / h - 0.5) ** 2) * 2.2)
+    img *= vig[..., None].astype(F)
+    rng = np.random.default_rng(int(time_s * 1000))
+    img += (rng.random((h, w, 1), dtype=F) - 0.5) * 0.02
+    return (np.clip(img, 0, 1) * 255 + 0.5).astype(np.uint8)

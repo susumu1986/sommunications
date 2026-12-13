@@ -1,0 +1,312 @@
+"""シーン定義：カット構成・カメラワーク・キャラクターの動き。
+
+ここを書き換えれば別の作品になります。
+各ショットは u (0→1 のショット内進行度) を受け取り、カメラとキャラの状態を返します。
+"""
+import math
+from dataclasses import dataclass, field
+
+FPS = 24
+
+
+def lerp(a, b, t):
+    return a + (b - a) * t
+
+
+def lerp3(a, b, t):
+    return tuple(lerp(x, y, t) for x, y in zip(a, b))
+
+
+def smooth(t):
+    t = min(max(t, 0.0), 1.0)
+    return t * t * (3 - 2 * t)
+
+
+@dataclass
+class Camera:
+    pos: tuple
+    target: tuple
+    fov: float = 50.0  # 縦方向の画角（度）
+
+
+@dataclass
+class Character:
+    x: float = 0.0
+    z: float = 0.0
+    yaw: float = 0.0       # 0 = +Z方向を向く
+    radius: float = 0.55
+    squash: float = 1.0    # 縦の伸縮（体積は保存）
+    bob: float = 0.0       # 上下の弾み
+    look_up: float = 0.0   # 目線の高さ（見上げる）
+    blink: float = 1.0     # 1=開き, 0=閉じ
+    visible: bool = True
+    kind: str = "mochi"    # キャラの種類: "mochi" / "renren"（characters/ を参照）
+    expression: str = "normal"  # "normal" / "happy"(にっこり目) / "wink"
+    head_tilt: float = 0.0  # 首かしげ（ラジアン）
+    tail_wag: float = 0.0   # しっぽ振り（-1〜1）
+
+
+@dataclass
+class Look:
+    sun_dir: tuple = (-0.5, 0.45, -0.6)
+    sun_col: tuple = (1.0, 0.93, 0.82)
+    sky_top: tuple = (0.42, 0.55, 0.72)
+    sky_horizon: tuple = (0.82, 0.86, 0.9)
+    fog_col: tuple = (0.8, 0.84, 0.9)
+    fog_density: float = 0.035
+    snow_amount: int = 5000
+    particle_col: tuple = (0.97, 0.98, 1.0)   # 降るもの（雪・花びら）の色
+    ground_col: tuple = (0.92, 0.94, 0.98)
+    ground_amp: float = 1.0      # 地面の起伏（0で平ら）
+    flowers: bool = False        # 地面に花を咲かせる
+    trees: bool = True
+    tree_col: tuple = (0.09, 0.24, 0.17)
+    snowy: bool = True           # 木に雪を積もらせる
+    outline: bool = False        # キャラにイラスト風の輪郭線
+    toon: float = 0.0            # キャラの陰影をやわらかく（0〜1）
+
+
+@dataclass
+class Shot:
+    name: str
+    frames: int
+    camera: callable
+    character: callable
+    look: Look = field(default_factory=Look)
+    walking: bool = False
+
+
+# ---------------------------------------------------------------- 動きの部品
+
+STEP_HZ = 2.2  # 1秒あたりの歩数
+
+
+def walk_pose(time_s, speed, start_z, x=0.0):
+    """歩行：一歩ごとに弾んで、着地でつぶれる。"""
+    phase = time_s * STEP_HZ * math.pi
+    s = abs(math.sin(phase))
+    return dict(
+        x=x + 0.05 * math.sin(phase),
+        z=start_z + speed * time_s,
+        bob=0.12 * s,
+        squash=1.0 + 0.10 * s - 0.08 * (1 - s) ** 4,
+    )
+
+
+def blink_at(time_s, times=(0.9, 2.6, 4.1)):
+    for bt in times:
+        d = abs(time_s - bt)
+        if d < 0.08:
+            return d / 0.08
+    return 1.0
+
+
+# ---------------------------------------------------------------- ショット
+
+def _s1_cam(u):
+    e = smooth(u)
+    return Camera(pos=lerp3((6.0, 6.5, -16.0), (1.5, 1.5, -6.0), e),
+                  target=lerp3((0, 1.0, 4.0), (0, 0.7, 0.0), e), fov=48)
+
+
+def _s1_char(u):
+    t = u * 48 / FPS
+    return Character(**walk_pose(t, 0.9, -1.0), yaw=0.0,
+                     blink=blink_at(t))
+
+
+def _s2_cam(u):
+    t = u * 60 / FPS
+    z = 0.4 + 0.9 * t
+    return Camera(pos=(0.6, 0.9, z + 3.6), target=(0.0, 0.55, z - 0.1), fov=42)
+
+
+def _s2_char(u):
+    t = u * 60 / FPS
+    return Character(**walk_pose(t, 0.9, 0.0), yaw=0.15 * math.sin(t * 1.3),
+                     blink=blink_at(t, (1.2,)))
+
+
+def _s3_cam(u):
+    e = smooth(u)
+    return Camera(pos=lerp3((0.35, 0.8, 5.0), (0.15, 0.7, 4.2), e),
+                  target=(0.0, 0.68, 2.0), fov=36)
+
+
+def _s3_char(u):
+    t = u * 56 / FPS
+    look = smooth((u - 0.25) / 0.4) * 0.9
+    breathe = 0.03 * math.sin(t * 3.0)
+    return Character(x=0.0, z=2.0, yaw=0.0, squash=1.0 + breathe,
+                     look_up=look, blink=blink_at(t, (0.5, 1.9)))
+
+
+def _s4_cam(u):
+    e = smooth(u)
+    return Camera(pos=lerp3((0.4, 1.0, 5.2), (1.2, 4.5, 13.5), e),
+                  target=lerp3((0, 0.6, 2.5), (0, 0.6, 2.0), e), fov=46)
+
+
+def _s4_char(u):
+    t = u * 60 / FPS
+    hop = abs(math.sin(t * 3.4)) * smooth((u - 0.15) / 0.1) * (1 - smooth((u - 0.6) / 0.1))
+    return Character(x=0.0, z=2.0, yaw=0.0, bob=0.35 * hop,
+                     squash=1.0 + 0.15 * hop - 0.1 * (hop < 0.08),
+                     look_up=0.5, blink=blink_at(t, (2.1,)))
+
+
+DUSK = Look(sun_dir=(-0.8, 0.18, -0.4), sun_col=(1.0, 0.62, 0.38),
+            sky_top=(0.3, 0.35, 0.58), sky_horizon=(0.98, 0.72, 0.6),
+            fog_col=(0.86, 0.7, 0.68), fog_density=0.045, snow_amount=6000)
+
+SHOTS = [
+    Shot("1_forest", 48, _s1_cam, _s1_char, Look(fog_density=0.05), walking=True),
+    Shot("2_walk", 60, _s2_cam, _s2_char, walking=True),
+    Shot("3_closeup", 56, _s3_cam, _s3_char),
+    Shot("4_pullback", 60, _s4_cam, _s4_char, DUSK),
+]
+
+
+SNOW_SHOTS = SHOTS
+
+
+# ================================================================ れんれんくん
+# 柴犬れんれんくん（characters/RENREN.md）の登場シーン
+
+def renren(**kw):
+    """れんれんくんの標準設定。座り姿勢・カメラ側(+Z)向き。"""
+    base = dict(kind="renren", radius=0.5, x=0.0, z=0.0, yaw=0.0)
+    base.update(kw)
+    return Character(**base)
+
+
+MEADOW = Look(sun_dir=(-0.5, 0.75, 0.6), sun_col=(1.0, 0.95, 0.85),
+              sky_top=(0.38, 0.66, 1.0), sky_horizon=(0.8, 0.9, 1.0),
+              fog_col=(0.86, 0.93, 1.0), fog_density=0.006, snow_amount=1500,
+              particle_col=(1.0, 0.72, 0.82), ground_col=(0.48, 0.82, 0.3), ground_amp=0.5,
+              flowers=True, tree_col=(0.3, 0.64, 0.3), snowy=False, outline=True, toon=0.6)
+
+STUDIO = Look(sun_dir=(0.4, 0.8, 0.7), sun_col=(1.0, 0.97, 0.92),
+              sky_top=(0.99, 0.95, 0.9), sky_horizon=(1.0, 0.97, 0.93),
+              fog_col=(1.0, 0.97, 0.93), fog_density=0.01, snow_amount=0,
+              ground_col=(1.0, 0.95, 0.9), ground_amp=0.0, trees=False,
+              outline=True, toon=0.6)
+
+
+def _r1_cam(u):
+    e = smooth(u)
+    return Camera(pos=lerp3((0.5, 0.75, 4.2), (0.25, 0.65, 3.0), e), target=(0, 0.5, 0), fov=34)
+
+
+def _r1_char(u):
+    t = u * 60 / FPS
+    tilt = 0.22 * smooth((u - 0.45) / 0.25)
+    return renren(blink=blink_at(t, (0.6, 2.1)), head_tilt=tilt,
+                  tail_wag=math.sin(t * 9), squash=1 + 0.015 * math.sin(t * 3))
+
+
+def _r2_cam(u):
+    return Camera(pos=(0.0, 0.72, 2.1 - 0.15 * smooth(u)), target=(0, 0.66, 0), fov=30)
+
+
+def _r2_char(u):
+    t = u * 48 / FPS
+    hop = abs(math.sin(t * 5.0)) * smooth(u / 0.15)
+    return renren(expression="happy", bob=0.05 * hop, squash=1 + 0.05 * hop,
+                  tail_wag=math.sin(t * 14))
+
+
+def _r3_cam(u):
+    a = lerp(-0.7, 0.5, smooth(u))
+    return Camera(pos=(3.0 * math.sin(a), 0.85, 3.0 * math.cos(a)), target=(0, 0.55, 0), fov=32)
+
+
+def _r3_char(u):
+    t = u * 56 / FPS
+    wink = u > 0.55 and u < 0.9
+    return renren(expression="wink" if wink else "normal", yaw=0.3 * smooth(u),
+                  head_tilt=-0.15 if wink else 0.0, look_up=0.2,
+                  blink=blink_at(t, (0.4,)), tail_wag=math.sin(t * 10))
+
+
+def _r4_cam(u):
+    e = smooth(u)
+    return Camera(pos=lerp3((0.3, 0.9, 3.4), (1.0, 2.4, 7.0), e), target=(0, 0.45, 0), fov=36)
+
+
+def _r4_char(u):
+    t = u * 60 / FPS
+    hop = abs(math.sin(t * 3.6)) * smooth((u - 0.1) / 0.1)
+    return renren(bob=0.3 * hop, squash=1 + 0.12 * hop - 0.08 * (hop < 0.1),
+                  look_up=0.6, expression="happy" if hop > 0.3 else "normal",
+                  tail_wag=math.sin(t * 12))
+
+
+RENREN_SHOTS = [
+    Shot("1_hello", 60, _r1_cam, _r1_char, MEADOW),
+    Shot("2_happy", 48, _r2_cam, _r2_char, MEADOW),
+    Shot("3_wink", 56, _r3_cam, _r3_char, MEADOW),
+    Shot("4_hop", 60, _r4_cam, _r4_char, MEADOW),
+]
+
+
+def _sheet(name, cam_yaw, **kw):
+    d = 3.2
+    cam = Camera(pos=(d * math.sin(cam_yaw), 0.62, d * math.cos(cam_yaw)), target=(0, 0.55, 0), fov=30)
+    return Shot(name, 1, lambda u, c=cam: c, lambda u, k=kw: renren(**k), STUDIO)
+
+
+# 設定画（ターンアラウンド＋表情）
+RENREN_SHEET = [
+    _sheet("front", 0.0), _sheet("three_quarter", 0.7), _sheet("side", 1.57), _sheet("back", 3.14),
+    _sheet("happy", 0.0, expression="happy"), _sheet("wink", 0.0, expression="wink"),
+    _sheet("tilt", 0.25, head_tilt=0.25), _sheet("look_up", 0.0, look_up=0.8, tail_wag=1.0),
+]
+
+SCENES = {"snow": SNOW_SHOTS, "renren": RENREN_SHOTS, "renren_sheet": RENREN_SHEET}
+
+
+def use(name):
+    """使うシーンを切り替える。"""
+    global SHOTS
+    if name not in SCENES:
+        raise SystemExit(f"シーン '{name}' はありません（{', '.join(SCENES)}）")
+    SHOTS = SCENES[name]
+
+
+def total_frames():
+    return sum(s.frames for s in SHOTS)
+
+
+def frame_info(i):
+    """全体フレーム番号 → (ショット, u, ショット開始フレーム)"""
+    start = 0
+    for s in SHOTS:
+        if i < start + s.frames:
+            local = i - start
+            u = local / max(s.frames - 1, 1)
+            return s, u, start
+        start += s.frames
+    raise IndexError(i)
+
+
+def footstep_times():
+    """サウンド用：足音のタイミング（秒）"""
+    out, start = [], 0
+    for s in SHOTS:
+        if s.walking:
+            dur = s.frames / FPS
+            k = 1
+            while k / STEP_HZ < dur:
+                out.append(start / FPS + k / STEP_HZ)
+                k += 1
+        start += s.frames
+    return out
+
+
+def cut_times():
+    out, start = [], 0
+    for s in SHOTS:
+        out.append(start / FPS)
+        start += s.frames
+    return out
