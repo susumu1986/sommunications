@@ -48,6 +48,7 @@ class Character:
     walk_phase: float = 0.0  # 二足歩行の足の位相（ラジアン。時間とともに増やすと歩く）
     arm_raise: float = 0.0   # 腕を上げる（0=下ろす, 1=胸の前でグー）
     mouth_open: float = 0.0  # 口を開ける（0〜1。あいあいちゃんのセリフ用）
+    props: tuple = ()        # 小物（ララちゃん: "witch_hat"）
 
 
 @dataclass
@@ -292,6 +293,19 @@ def _sheet(name, cam_yaw, who=None, d=3.4, ty=0.62, **kw):
     return Shot(name, 1, lambda u, c=cam: c, lambda u, k=kw: who(**k), STUDIO)
 
 
+def lala(**kw):
+    """ララちゃんの標準設定。おすわり・いたずらっぽい笑い口・カメラ側(+Z)向き。"""
+    base = dict(kind="lala", radius=0.5, x=0.0, z=0.0, yaw=0.0, pose="sit", mouth_open=0.7)
+    base.update(kw)
+    return Character(**base)
+
+
+def _trio(u):
+    return [renren(x=-0.75, yaw=0.3),
+            aiai(x=0.0, z=-0.15, tail_wag=0.4),
+            lala(x=0.75, yaw=-0.35, head_tilt=-0.15, tail_wag=0.5)]
+
+
 def _duo(u):
     # 4コマの2コマ目：あいあいちゃんが「れんれんくん！あのね」と声をかける
     return [renren(x=-0.42, yaw=0.35, pose="stand", walk_phase=0.9),
@@ -316,8 +330,17 @@ AIAI_SHEET = [
     Shot("with_renren", 1, lambda u: Camera((0.0, 0.75, 4.4), (0, 0.62, 0), 34), _duo, STUDIO),
 ]
 
+LALA_SHEET = [
+    _sheet("front", 0.0, lala), _sheet("3/4", 0.7, lala), _sheet("side", 1.57, lala), _sheet("back", 3.14, lala),
+    _sheet("wings_up", 2.4, lala, tail_wag=1.0, expression="happy"),
+    _sheet("wink", 0.3, lala, expression="wink", head_tilt=-0.2),
+    _sheet("witch_hat", 0.35, lala, props=("witch_hat",), d=3.8, ty=0.68),
+    _sheet("stand", 0.5, lala, pose="stand", walk_phase=1.2, ty=0.7, arm_raise=0.6),
+    Shot("trio", 1, lambda u: Camera((0.0, 0.8, 5.2), (0, 0.6, 0), 34), _trio, STUDIO),
+]
+
 SCENES = {"snow": SNOW_SHOTS, "renren": RENREN_SHOTS, "renren_sheet": RENREN_SHEET,
-          "aiai_sheet": AIAI_SHEET}
+          "aiai_sheet": AIAI_SHEET, "lala_sheet": LALA_SHEET}
 
 
 def use(name):

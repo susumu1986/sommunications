@@ -67,16 +67,49 @@ def layout(c):
 
 
 class Aiai(Renren):
-    """1フレーム分のあいあいちゃん。"""
+    """1フレーム分のあいあいちゃん。色・形はクラス属性なので、継承して別のうさぎも作れる。"""
+
+    FUR = FUR
+    SHADE = SHADE
+    EAR_PINK = EAR_PINK
+    BLUSH_C = BLUSH_C
+    BLUSH = BLUSH
+    EYE_DARK = EYE_DARK
+    EYE_LIGHT = EYE_LIGHT
+    NOSE_COL = NOSE_COL
+    LINE = LINE
+    MOUTH_IN = MOUTH_IN
+    TONGUE = TONGUE
+    PAD = PAD
+    HEAD_C = HEAD_C
+    HEAD_R = HEAD_R
+    CHEEK_C = CHEEK_C
+    CHEEK_R = CHEEK_R
+    MUZZLE_C = MUZZLE_C
+    MUZZLE_R = MUZZLE_R
+    EAR_A = EAR_A
+    EAR_B = EAR_B
+    EAR_RA = EAR_RA
+    EAR_RB = EAR_RB
+    EYE_C = EYE_C
+    EYE_R = EYE_R
+    NOSE_C = NOSE_C
+    NOSE_R = NOSE_R
+    HEAD_PIVOT = HEAD_PIVOT
+    POM_R = POM_R
+    WHITE = WHITE
+    MOUTH_FLAT_TOP = False
+    layout = staticmethod(layout)
+
 
     def __init__(self, c, ground_height):
         super().__init__(c, ground_height)
-        self.L = layout(c)
+        self.L = self.layout(c)
         self.center = self.o + self.up * (0.6 + 0.1 * (c.pose == "stand")) * self.S * c.squash
         self.bound = 0.9 * self.S
 
     def head_local(self, q):
-        piv = np.array(HEAD_PIVOT, F)
+        piv = np.array(self.HEAD_PIVOT, F)
         v = q - piv - np.array((0, self.L["head_off"], 0), F)
         cp, sp = math.cos(self.pitch), math.sin(self.pitch)
         y = v[:, 1] * cp - v[:, 2] * sp
@@ -91,18 +124,18 @@ class Aiai(Renren):
         ears = []
         for s in (1, -1):
             wob = 0.03 * self.c.tail_wag * s
-            a = (s * EAR_A[0], EAR_A[1], EAR_A[2])
-            b = (s * EAR_B[0] + wob, EAR_B[1], EAR_B[2])
-            d, hh = round_cone(h, a, b, EAR_RA, EAR_RB, zscale=2.0)
+            a = (s * self.EAR_A[0], self.EAR_A[1], self.EAR_A[2])
+            b = (s * self.EAR_B[0] + wob, self.EAR_B[1], self.EAR_B[2])
+            d, hh = round_cone(h, a, b, self.EAR_RA, self.EAR_RB, zscale=2.0)
             ears.append((d, hh))
         return ears
 
     def _parts(self, q):
         h = self.head_local(q)
         hm = mirror(h)
-        head = ellipsoid(h, HEAD_C, HEAD_R)
-        head = smin(head, ellipsoid(hm, CHEEK_C, CHEEK_R), 0.06)
-        head = smin(head, ellipsoid(h, MUZZLE_C, MUZZLE_R), 0.04)
+        head = ellipsoid(h, self.HEAD_C, self.HEAD_R)
+        head = smin(head, ellipsoid(hm, self.CHEEK_C, self.CHEEK_R), 0.06)
+        head = smin(head, ellipsoid(h, self.MUZZLE_C, self.MUZZLE_R), 0.04)
         (e1, _), (e2, _) = self._ears(h)
         ear = np.minimum(e1, e2)
 
@@ -113,22 +146,22 @@ class Aiai(Renren):
                 for lg in L["legs"]]
         leg = np.minimum(*legs)
         foot = np.minimum(*[ellipsoid(q, fc, fr) for fc, fr in L["feet"]])
-        tail = _len(q - np.array(L["tail"], F)) - POM_R  # まんまるのしっぽ
+        tail = _len(q - np.array(L["tail"], F)) - self.POM_R  # まんまるのしっぽ
 
         eyes = np.full(len(q), 1e3, F)
         for side, op in ((1, self.eye_open[0]), (-1, self.eye_open[1])):
             if op <= 0.12:
                 continue
-            ec = (EYE_C[0] * side, EYE_C[1], EYE_C[2])
-            eyes = np.minimum(eyes, ellipsoid(h, ec, (EYE_R[0], EYE_R[1] * op, EYE_R[2])))
-        nose = ellipsoid(h, NOSE_C, NOSE_R)
+            ec = (self.EYE_C[0] * side, self.EYE_C[1], self.EYE_C[2])
+            eyes = np.minimum(eyes, ellipsoid(h, ec, (self.EYE_R[0], self.EYE_R[1] * op, self.EYE_R[2])))
+        nose = ellipsoid(h, self.NOSE_C, self.NOSE_R)
         return [head, ear, body, arm, leg, foot, tail], eyes, nose
 
     def colorize(self, p, n, mat):
         q = self.local(p)
         h = self.head_local(q)
         nl = np.stack([n @ self.r, n @ self.up, n @ self.f], -1)
-        col = np.tile(FUR, (len(p), 1))
+        col = np.tile(self.FUR, (len(p), 1))
         ax = np.abs(h[:, 0])
 
         def paint(mask, color, weight=None):
@@ -137,10 +170,10 @@ class Aiai(Renren):
 
         isH = mat == HEAD
         # 口まわりはほんのりクリーム
-        paint(isH, SHADE, 0.6 * _ss(0.03, 0.0, ellipsoid(h, MUZZLE_C, MUZZLE_R)))
+        paint(isH, self.SHADE, 0.6 * _ss(0.03, 0.0, ellipsoid(h, self.MUZZLE_C, self.MUZZLE_R)))
         # ほっぺ
-        cx, cy = (ax - BLUSH_C[0]) / 0.06, (h[:, 1] - BLUSH_C[1]) / 0.045
-        paint(isH & (h[:, 2] > 0.05), BLUSH, 0.85 * _ss(1.0, 0.55, np.sqrt(cx * cx + cy * cy)))
+        cx, cy = (ax - self.BLUSH_C[0]) / 0.06, (h[:, 1] - self.BLUSH_C[1]) / 0.045
+        paint(isH & (h[:, 2] > 0.05), self.BLUSH, 0.85 * _ss(1.0, 0.55, np.sqrt(cx * cx + cy * cy)))
         # 口
         mf = isH & (h[:, 2] > 0.17)
         mo = max(self.c.mouth_open, 1.0 if self.c.expression == "talk" else 0.0)
@@ -148,38 +181,40 @@ class Aiai(Renren):
             # 開いた口（「あのね！」「えっ!?」）
             ox, oy = h[:, 0] / 0.038, (h[:, 1] - 0.565) / (0.03 * mo + 0.008)
             r = np.sqrt(ox * ox + oy * oy)
-            paint(mf, LINE, _ss(1.15, 1.0, r))
-            paint(mf, MOUTH_IN, _ss(1.0, 0.9, r))
+            if self.MOUTH_FLAT_TOP:  # 上が平らな「D」型の笑い口
+                mf = mf & (h[:, 1] < 0.572)
+            paint(mf, self.LINE, _ss(1.15, 1.0, r))
+            paint(mf, self.MOUTH_IN, _ss(1.0, 0.9, r))
             tx, ty = h[:, 0] / 0.026, (h[:, 1] - 0.565 + 0.016 * mo) / (0.014 * mo + 0.004)
-            paint(mf & (h[:, 1] < 0.565), TONGUE, _ss(1.0, 0.8, np.sqrt(tx * tx + ty * ty)))
-            paint(mf & (np.abs(h[:, 0]) < 0.005) & (h[:, 1] > 0.585) & (h[:, 1] < 0.61), LINE)
+            paint(mf & (h[:, 1] < 0.565), self.TONGUE, _ss(1.0, 0.8, np.sqrt(tx * tx + ty * ty)))
+            paint(mf & (np.abs(h[:, 0]) < 0.005) & (h[:, 1] > 0.585) & (h[:, 1] < 0.61), self.LINE)
         else:
             line = (np.abs(h[:, 0]) < 0.0055) & (h[:, 1] < 0.61) & (h[:, 1] > 0.585)
             arc_r = np.sqrt((ax - 0.027) ** 2 + (h[:, 1] - 0.588) ** 2)
             arc = (np.abs(arc_r - 0.027) < 0.0058) & (h[:, 1] < 0.59)
-            paint(mf & (line | arc), LINE)
+            paint(mf & (line | arc), self.LINE)
         # 目：閉じ目 or まつげ
         for side, op in ((1, self.eye_open[0]), (-1, self.eye_open[1])):
-            ex, ey = EYE_C[0] * side, EYE_C[1]
+            ex, ey = self.EYE_C[0] * side, self.EYE_C[1]
             if op <= 0.12:
                 rr = np.sqrt((h[:, 0] - ex) ** 2 + (h[:, 1] - (ey - 0.03)) ** 2)
                 closed = (np.abs(rr - 0.045) < 0.0085) & (h[:, 1] > ey - 0.025)
-                paint(isH & (h[:, 2] > 0) & closed, LINE)
+                paint(isH & (h[:, 2] > 0) & closed, self.LINE)
                 continue
             # 外側にぴょんと はねたまつげ（女の子らしさ）
             lx = (h[:, 0] - ex) * side
             ly = h[:, 1] - ey
             # 目のふち（外側上）から短く外へ。長いと眉毛に見えて怒り顔になるので注意
             lash = (lx > 0.04) & (lx < 0.066) & (np.abs(ly - (0.043 + 0.45 * (lx - 0.04))) < 0.0055 * op)
-            paint(isH & (h[:, 2] > 0.1) & lash, LINE)
+            paint(isH & (h[:, 2] > 0.1) & lash, self.LINE)
 
         # 耳の内側ピンク
         isE = mat == EAR
         for s, (d, eh) in zip((1, -1), self._ears(h)):
-            axis_x = s * (EAR_A[0] + (EAR_B[0] - EAR_A[0]) * eh)
-            rad = EAR_RA + (EAR_RB - EAR_RA) * eh
+            axis_x = s * (self.EAR_A[0] + (self.EAR_B[0] - self.EAR_A[0]) * eh)
+            rad = self.EAR_RA + (self.EAR_RB - self.EAR_RA) * eh
             inner = (np.abs(h[:, 0] - axis_x) < 0.55 * rad) & (eh > 0.08) & (eh < 0.93)
-            paint(isE & inner & (nl[:, 2] > 0.25) & (np.sign(h[:, 0]) == s), EAR_PINK)
+            paint(isE & inner & (nl[:, 2] > 0.25) & (np.sign(h[:, 0]) == s), self.EAR_PINK)
 
         # 足の裏の肉球（おすわりの時だけ見える）
         isF = mat == FOOT
@@ -187,18 +222,18 @@ class Aiai(Renren):
             fc = np.array(self.L["feet"][0][0], F)
             fq = mirror(q) - fc
             pad = ((fq[:, 0] / 0.033) ** 2 + ((fq[:, 1] + 0.005) / 0.026) ** 2) < 1
-            paint(isF & (nl[:, 2] > 0.45) & pad, PAD)
+            paint(isF & (nl[:, 2] > 0.45) & pad, self.PAD)
 
         # 目
         isEye = mat == EYE
         for side in (1, -1):
-            ex, ey = EYE_C[0] * side, EYE_C[1]
+            ex, ey = self.EYE_C[0] * side, self.EYE_C[1]
             sel = isEye & (np.sign(h[:, 0]) == side)
             dx, dy = h[:, 0] - ex, h[:, 1] - ey
-            paint(sel, EYE_DARK)
-            paint(sel, EYE_LIGHT, 0.55 * _ss(0.0, -0.055, dy))
+            paint(sel, self.EYE_DARK)
+            paint(sel, self.EYE_LIGHT, 0.55 * _ss(0.0, -0.055, dy))
             hl = ((dx + 0.018) ** 2 + (dy - 0.022) ** 2) < 0.019 ** 2
             hl2 = ((dx - 0.02) ** 2 + (dy + 0.024) ** 2) < 0.008 ** 2
-            paint(sel & (hl | hl2), WHITE)
-        col[mat == NOSE] = NOSE_COL
+            paint(sel & (hl | hl2), self.WHITE)
+        col[mat == NOSE] = self.NOSE_COL
         return col
