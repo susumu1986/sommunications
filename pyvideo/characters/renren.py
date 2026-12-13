@@ -1,0 +1,392 @@
+"""柴犬「れんれんくん」の3Dモデル（すべて数式で定義）。
+
+デザインの決まりごとは characters/RENREN.md にまとめています。
+座標はキャラ基準のローカル座標（足元が原点、y=上、z=正面、x=キャラの左右）。
+座った高さ約1.1・立った高さ約1.25（2頭身・頭が大きく丸いちびキャラ）。
+pose="sit"（おすわり）と pose="stand"（二足歩行。walk_phase で歩く）の2姿勢。
+"""
+import math
+import numpy as np
+
+F = np.float32
+
+# マテリアルID（renderer側のIDと重ならない番号）
+HEAD, EAR, BODY, ARM, LEG, FOOT, TAIL, EYE, NOSE = range(20, 29)
+BOW = 35  # 蝶ネクタイ（props=("bowtie",)）
+MOUTH_DARK = np.array((0.55, 0.18, 0.16), F)
+TONGUE = np.array((0.98, 0.55, 0.55), F)
+BOW_COL = np.array((0.22, 0.22, 0.28), F)
+FUR_MATS = (HEAD, EAR, BODY, ARM, LEG, FOOT, TAIL)
+MATS = FUR_MATS + (EYE, NOSE)
+
+# ---- カラーパレット（イラストから採色）
+ORANGE = np.array((0.84, 0.52, 0.22), F)   # 毛の色（4コマ漫画の、黄みのある明るい柴色）
+CREAM = np.array((1.00, 0.90, 0.74), F)    # 口まわり・麻呂眉・お腹・足先
+BLUSH = np.array((0.98, 0.60, 0.58), F)    # ほっぺ
+EYE_DARK = np.array((0.17, 0.08, 0.04), F)  # 目（こげ茶）
+EYE_LIGHT = np.array((0.45, 0.25, 0.10), F)
+NOSE_COL = np.array((0.22, 0.12, 0.08), F)
+LINE = np.array((0.40, 0.22, 0.12), F)     # 口・閉じ目の線（茶色）
+PAD = np.array((0.78, 0.47, 0.40), F)      # 肉球
+WHITE = np.array((1.0, 1.0, 1.0), F)
+
+# ---- 形のパラメータ（ローカル座標）
+HEAD_C, HEAD_R = (0.0, 0.66, 0.0), (0.355, 0.32, 0.32)
+CHEEK_C, CHEEK_R = (0.15, 0.585, 0.07), (0.19, 0.16, 0.19)
+MUZZLE_C, MUZZLE_R = (0.0, 0.585, 0.22), (0.13, 0.09, 0.10)
+EAR_A, EAR_B, EAR_RA, EAR_RB = (0.19, 0.86, -0.02), (0.255, 1.03, 0.0), 0.115, 0.045
+EYE_C, EYE_R = (0.135, 0.67, 0.27), (0.062, 0.072, 0.035)
+NOSE_C, NOSE_R = (0.0, 0.632, 0.312), (0.046, 0.031, 0.03)
+BROW_C = (0.105, 0.79)
+BLUSH_C = (0.215, 0.585)
+TAIL_R, TAIL_r = 0.08, 0.092  # ふさふさの巻きしっぽ（大きめ）
+HEAD_PIVOT = (0.0, 0.48, 0.0)
+FOOT_R = {"sit": (0.085, 0.06, 0.07), "stand": (0.078, 0.05, 0.1)}
+
+
+def _lerp3(a, b, t):
+    return tuple(x + (y - x) * t for x, y in zip(a, b))
+
+
+BLUSH_DEEP = np.array((0.95, 0.40, 0.42), F)
+BLUSH_LINE = np.array((0.86, 0.30, 0.32), F)
+
+
+def blush_marks(paint, mask, h, ax, center, size, amount):
+    """照れ：ほっぺを濃く大きく塗り、amount が大きいと「///」の斜線を足す。"""
+    if amount <= 0.01:
+        return
+    cx0, cy0 = center
+    sx, sy = size
+    k = 1 + 0.45 * amount
+    cx, cy = (ax - cx0) / (sx * k), (h[:, 1] - cy0) / (sy * k)
+    paint(mask, BLUSH_DEEP, min(amount, 1.0) * 0.85 * _ss(1.0, 0.45, np.sqrt(cx * cx + cy * cy)))
+    if amount > 0.45:
+        a = min((amount - 0.45) / 0.3, 1.0)
+        for off in (-0.022, 0.0, 0.022):
+            u = ax - cx0 - off
+            v = h[:, 1] - cy0
+            across = np.abs(u * 0.87 - v * 0.5)   # 斜め線（外側が上）
+            along = np.abs(u * 0.5 + v * 0.87)
+            paint(mask & (across < 0.0042) & (along < 0.018), BLUSH_LINE, a)
+
+
+def layout(c):
+    """姿勢ごとの体のパーツ配置。左右(side=+1/-1)で別々に計算する（歩行で左右が違うため）。"""
+    L = {"arms": [], "legs": [], "feet": []}
+    w = c.tail_wag
+    if c.pose == "stand":
+        L["head_off"] = 0.15
+        L["body"] = ((0.0, 0.37, 0.0), (0.25, 0.26, 0.22))
+        for s in (1, -1):
+            ph = c.walk_phase + (0 if s > 0 else math.pi)
+            step = 0.075 * math.sin(ph)
+            lift = 0.035 * max(0.0, math.cos(ph))
+            swing = -0.08 * math.sin(ph)
+            L["legs"].append(((s * 0.10, 0.21, 0.0), (s * 0.11, 0.075 + lift, step), 0.085, 0.075))
+            L["feet"].append(((s * 0.11, 0.045 + lift, 0.045 + step), FOOT_R["stand"]))
+            down = (s * 0.27, 0.30, 0.05 + swing)
+            fist = (s * 0.12, 0.58, 0.21)  # 胸の前でぐっと握る（「よし、いける！」）
+            end = _lerp3(down, fist, c.arm_raise)
+            if c.hold and s == c.hold[0]:
+                end = tuple(c.hold[1:])   # 手をつなぐ：手先を相手との真ん中へ
+            L["arms"].append(((s * 0.19, 0.50, 0.02), end, 0.07, 0.068))
+        L["tail"] = (0.10 + 0.05 * w, 0.33 + 0.02 * abs(w), -0.2)
+    else:
+        L["head_off"] = 0.0
+        L["body"] = ((0.0, 0.27, -0.02), (0.29, 0.28, 0.26))
+        for s in (1, -1):
+            L["legs"].append(("thigh", (s * 0.19, 0.13, 0.02), (0.13, 0.12, 0.16)))
+            L["feet"].append(((s * 0.20, 0.055, 0.17), FOOT_R["sit"]))
+            down = (s * 0.10, 0.10, 0.20)
+            up = (s * 0.11, 0.45, 0.27)
+            L["arms"].append(((s * 0.12, 0.36, 0.13), _lerp3(down, up, c.arm_raise), 0.075, 0.07))
+        L["tail"] = (0.16 + 0.05 * w, 0.31 + 0.02 * abs(w), -0.22)
+    return L
+
+
+# ---------------------------------------------------------------- SDFの部品
+
+def _len(v):
+    return np.sqrt(np.sum(v * v, axis=-1))
+
+
+def ellipsoid(q, c, r):
+    r = np.asarray(r, F)
+    d = (q - np.asarray(c, F))
+    k0 = _len(d / r)
+    k1 = _len(d / (r * r))
+    return k0 * (k0 - 1.0) / np.maximum(k1, 1e-6)
+
+
+def smin(a, b, k):
+    h = np.clip(0.5 + 0.5 * (b - a) / k, 0, 1)
+    return b * (1 - h) + a * h - k * h * (1 - h)
+
+
+def round_cone(q, a, b, ra, rb, zscale=1.0):
+    a = np.asarray(a, F)
+    b = np.asarray(b, F)
+    pa = q - a
+    pa = pa * np.array((1, 1, zscale), F)
+    ba = (b - a) * np.array((1, 1, zscale), F)
+    h = np.clip((pa @ ba) / (ba @ ba), 0, 1)
+    return (_len(pa - ba * h[:, None]) - (ra + (rb - ra) * h)) / zscale, h
+
+
+def mirror(q):
+    """左右対称パーツ用：xを絶対値にする。"""
+    m = q.copy()
+    m[:, 0] = np.abs(m[:, 0])
+    return m
+
+
+def _ss(a, b, x):
+    t = np.clip((x - a) / (b - a), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def half_lid(col, h, is_eye, eye_c, fur, line):
+    """半目（したり顔・ジト目）：目の上半分を毛の色のまぶたで隠し、境目に線を引く。"""
+    dy = h[:, 1] - eye_c[1]
+    lid_y = 0.004 + 0.12 * np.abs(np.abs(h[:, 0]) - eye_c[0])  # 少しだけ外側が下がる
+    col[is_eye & (dy > lid_y + 0.008)] = fur
+    col[is_eye & (np.abs(dy - lid_y) <= 0.008)] = line
+
+
+# ---------------------------------------------------------------- 本体
+
+class Renren:
+    """1フレーム分のれんれんくん。renderer.World から使われる。"""
+
+    mats = MATS
+    outline_mats = MATS
+
+    def __init__(self, c, ground_height):
+        self.c = c
+        self.S = c.radius / 0.5  # radius=0.5 で座高約1.1
+        gy = float(ground_height(np.array(c.x, F), np.array(c.z, F)))
+        self.o = np.array([c.x, gy + c.bob - 0.01, c.z], F)
+        f = np.array([math.sin(c.yaw), 0, math.cos(c.yaw)], F)
+        self.f = f
+        self.r = np.array([f[2], 0, -f[0]], F)
+        self.up = np.array([0, 1, 0], F)
+        self.sq = c.squash
+        if "bowtie" in c.props:
+            self.mats = self.outline_mats = tuple(self.mats) + (BOW,)
+        self.L = layout(c)
+        self.center = self.o + self.up * (0.55 + 0.1 * (c.pose == "stand")) * self.S * c.squash
+        self.bound = 0.8 * self.S
+        # 頭の回転（見上げる・首かしげ）
+        self.pitch = 0.35 * c.look_up
+        self.roll = c.head_tilt
+        # 目の状態：左右それぞれ 開き具合（0なら にっこり閉じ目）
+        if c.expression == "happy":
+            self.eye_open = (0.0, 0.0)
+        elif c.expression == "wink":
+            self.eye_open = (max(c.blink, 0.0), 0.0)  # (右目, 左目)
+        elif c.expression == "smug":
+            self.eye_open = (c.blink, c.blink)  # 半目は色付けで「まぶた」を描く
+        else:
+            self.eye_open = (c.blink, c.blink)
+
+    # -- 座標変換
+    def local(self, p):
+        d = p - self.o
+        q = np.stack([d @ self.r, d @ self.up, d @ self.f], -1) / self.S
+        s = math.sqrt(self.sq)
+        q[:, 1] /= self.sq
+        q[:, 0] *= s
+        q[:, 2] *= s
+        return q
+
+    def dist_scale(self):
+        return self.S * min(self.sq, 1 / math.sqrt(self.sq))
+
+    def head_local(self, q):
+        """頭の回転を打ち消した座標（頭パーツはこの座標で評価）。"""
+        piv = np.array(HEAD_PIVOT, F)
+        v = q - piv - np.array((0, self.L["head_off"], 0), F)
+        cp, sp = math.cos(self.pitch), math.sin(self.pitch)
+        y = v[:, 1] * cp - v[:, 2] * sp
+        z = v[:, 1] * sp + v[:, 2] * cp
+        cr, sr = math.cos(self.roll), math.sin(self.roll)
+        x = v[:, 0] * cr - y * sr
+        y2 = v[:, 0] * sr + y * cr
+        return np.stack([x, y2, z], -1) + piv
+
+    def tail_center(self):
+        return self.L["tail"]
+
+    # -- 距離関数
+    def _parts(self, q):
+        h = self.head_local(q)
+        hm = mirror(h)
+        head = ellipsoid(h, HEAD_C, HEAD_R)
+        head = smin(head, ellipsoid(hm, CHEEK_C, CHEEK_R), 0.06)
+        head = smin(head, ellipsoid(h, MUZZLE_C, MUZZLE_R), 0.05)
+        ear, _ = round_cone(hm, EAR_A, EAR_B, EAR_RA, EAR_RB, zscale=2.2)
+
+        L = self.L
+        body = ellipsoid(q, *L["body"])
+        arm = np.minimum(*[round_cone(q, *a)[0] for a in L["arms"]])
+        legs = []
+        for lg in L["legs"]:
+            legs.append(ellipsoid(q, lg[1], lg[2]) if lg[0] == "thigh" else round_cone(q, *lg)[0])
+        leg = np.minimum(*legs)
+        foot = np.minimum(*[ellipsoid(q, fc, fr) for fc, fr in L["feet"]])
+        t = q - np.array(self.tail_center(), F)
+        tail = _len(np.stack([_len(t[:, 1:]) - TAIL_R, t[:, 0]], -1)) - TAIL_r
+
+        eyes = np.full(len(q), 1e3, F)
+        for side, op in ((1, self.eye_open[0]), (-1, self.eye_open[1])):
+            if op <= 0.12:
+                continue  # 閉じ目は線で描く（色付けで処理）
+            ec = (EYE_C[0] * side, EYE_C[1], EYE_C[2])
+            er = (EYE_R[0], EYE_R[1] * op, EYE_R[2])
+            eyes = np.minimum(eyes, ellipsoid(h, ec, er))
+        nose = ellipsoid(h, NOSE_C, NOSE_R)
+        return [head, ear, body, arm, leg, foot, tail], eyes, nose
+
+    def sdf(self, p):
+        q = self.local(p)
+        fur, eyes, nose = self._parts(q)
+        head, ear, body, arm, leg, foot, tail = fur
+        d = smin(head, ear, 0.035)
+        d = smin(d, body, 0.07)
+        d = smin(d, arm, 0.03)
+        d = smin(d, leg, 0.05)
+        d = smin(d, foot, 0.03)
+        d = smin(d, tail, 0.03)
+        fur_mat = np.array(FUR_MATS)[np.argmin(np.stack(fur, 0), 0)]
+        parts = [d, eyes, nose]
+        mats = [fur_mat, EYE, NOSE]
+        if "bowtie" in self.c.props:
+            parts.append(self.bowtie(self.head_local(q)))
+            mats.append(BOW)
+        dd = np.stack(parts, 0)
+        which = dd.argmin(0)
+        mat = np.choose(which, mats)
+        return dd.min(0) * self.dist_scale(), mat
+
+    def bowtie(self, h):
+        """あごの下の蝶ネクタイ（舞台用）。"""
+        hm = mirror(h)
+        wing = ellipsoid(hm, (0.055, 0.40, 0.245), (0.055, 0.04, 0.025))
+        knot = ellipsoid(h, (0.0, 0.40, 0.255), (0.022, 0.024, 0.022))
+        return np.minimum(wing, knot)
+
+    # -- 色（毛の模様・顔のパーツを「塗る」）
+    def colorize(self, p, n, mat):
+        q = self.local(p)
+        h = self.head_local(q)
+        nl = np.stack([n @ self.r, n @ self.up, n @ self.f], -1)
+        col = np.tile(ORANGE, (len(p), 1))
+        ax = np.abs(h[:, 0])
+
+        def paint(mask, color, weight=None):
+            w = mask.astype(F) if weight is None else (mask * weight).astype(F)
+            col[:] = col * (1 - w[:, None]) + np.asarray(color, F) * w[:, None]
+
+        isH = mat == HEAD
+        front = h[:, 2] > 0.0
+        # 顔の正面だけクリーム色にする（横・後ろはオレンジのまま）
+        facing = _ss(0.02, 0.12, h[:, 2] - 0.25 * np.clip(ax - 0.2, 0, None))
+        # 口まわり〜ほっぺ下のクリーム色
+        edge_y = 0.565 + 0.085 * _ss(0.03, 0.18, ax)
+        paint(isH, CREAM, facing * _ss(0.012, -0.012, h[:, 1] - edge_y))
+        paint(isH, CREAM, facing * _ss(0.02, -0.02, h[:, 1] - 0.47))  # あごの下
+        muz = ellipsoid(h, MUZZLE_C, MUZZLE_R)
+        paint(isH, CREAM, _ss(0.03, 0.0, muz))
+        # 麻呂眉
+        bx, by = (ax - BROW_C[0]) / 0.045, (h[:, 1] - BROW_C[1]) / 0.03
+        paint(isH & (h[:, 2] > 0.1), CREAM, _ss(1.0, 0.8, np.sqrt(bx * bx + by * by)))
+        # ほっぺの赤み
+        cx, cy = (ax - BLUSH_C[0]) / 0.07, (h[:, 1] - BLUSH_C[1]) / 0.055
+        paint(isH & (h[:, 2] > 0.08), BLUSH, 0.9 * _ss(1.0, 0.6, np.sqrt(cx * cx + cy * cy)))
+        blush_marks(paint, isH & (h[:, 2] > 0.08), h, ax, BLUSH_C, (0.07, 0.055), self.c.blush)
+        # 口「ω」と鼻すじの線
+        mf = isH & (h[:, 2] > 0.2)
+        line = (np.abs(h[:, 0]) < 0.0065) & (h[:, 1] < 0.605) & (h[:, 1] > 0.575)
+        mo = self.c.mouth_open
+        if mo > 0.05:
+            # 口を開けた笑顔（漫画で一番多い表情）：上が平らなD型＋舌
+            ox, oy = h[:, 0] / 0.05, (h[:, 1] - 0.577) / (0.04 * mo + 0.01)
+            r = np.sqrt(ox * ox + oy * oy)
+            m = mf & (h[:, 1] < 0.58)
+            paint(m, LINE, _ss(1.15, 1.0, r))
+            paint(m, MOUTH_DARK, _ss(1.0, 0.9, r))
+            tx, ty = h[:, 0] / 0.032, (h[:, 1] - 0.577 + 0.03 * mo) / (0.018 * mo + 0.005)
+            paint(m, TONGUE, _ss(1.0, 0.8, np.sqrt(tx * tx + ty * ty)) * _ss(1.0, 0.9, r))
+            paint(mf & line, LINE)
+        else:
+            arc_r = np.sqrt((ax - 0.033) ** 2 + (h[:, 1] - 0.578) ** 2)
+            arc = (np.abs(arc_r - 0.033) < 0.0068) & (h[:, 1] < 0.58)
+            paint(mf & (line | arc), LINE)
+        # 閉じ目（にっこり「∩」）
+        for side, op in ((1, self.eye_open[0]), (-1, self.eye_open[1])):
+            if op > 0.12:
+                continue
+            ex = EYE_C[0] * side
+            rr = np.sqrt((h[:, 0] - ex) ** 2 + (h[:, 1] - (EYE_C[1] - 0.035)) ** 2)
+            closed = (np.abs(rr - 0.05) < 0.0095) & (h[:, 1] > EYE_C[1] - 0.03)
+            paint(isH & front & closed, LINE)
+
+        # 耳の内側
+        isE = mat == EAR
+        _, eh = round_cone(mirror(h), EAR_A, EAR_B, EAR_RA, EAR_RB, zscale=2.2)
+        axis_x = EAR_A[0] + (EAR_B[0] - EAR_A[0]) * eh
+        rad = EAR_RA + (EAR_RB - EAR_RA) * eh
+        inner = (np.abs(ax - axis_x) < 0.55 * rad) & (eh > 0.12)
+        paint(isE & inner & (nl[:, 2] > 0.25), CREAM)
+
+        isB = mat == BODY
+        standing = self.c.pose == "stand"
+        if standing:
+            # 立ち姿：胸〜お腹のクリーム色の楕円
+            bx, by = q[:, 0] / 0.15, (q[:, 1] - 0.36) / 0.22
+            paint(isB & (q[:, 2] > 0.05), CREAM, _ss(1.0, 0.9, np.sqrt(bx * bx + by * by)))
+        else:
+            # おすわり：胸〜お腹のクリーム色（漫画の座り姿）
+            bx, by = q[:, 0] / 0.16, (q[:, 1] - 0.3) / 0.22
+            paint(isB & (q[:, 2] > 0.05), CREAM, _ss(1.0, 0.9, np.sqrt(bx * bx + by * by)))
+        # 手先（グーの手）・足先はクリーム色
+        for a in self.L["arms"]:
+            hand = _len(q - np.array(a[1], F))
+            paint(mat == ARM, CREAM, _ss(0.1, 0.085, hand))
+        isF = mat == FOOT
+        paint(isF, CREAM)
+        fc = np.array(self.L["feet"][0][0], F) * np.array((0, 1, 1), F)
+        fc[0] = abs(self.L["feet"][0][0][0])
+        fq = mirror(q) - fc
+        sole = isF & (nl[:, 2] > 0.45) & (not standing)
+        pad = ((fq[:, 0] / 0.04) ** 2 + ((fq[:, 1] + 0.01) / 0.03) ** 2) < 1
+        for tx in (-0.04, 0.0, 0.04):
+            pad |= ((fq[:, 0] - tx) ** 2 + (fq[:, 1] - 0.035) ** 2) < 0.016 ** 2
+        paint(sole & pad, PAD)
+        # しっぽの内側
+        t = q - np.array(self.tail_center(), F)
+        ring = _len(t[:, 1:])
+        paint((mat == TAIL) & (np.abs(t[:, 0]) > 0.04), CREAM, _ss(TAIL_R + 0.01, TAIL_R - 0.02, ring))
+
+        # 目：こげ茶＋下側を少し明るく＋キラキラのハイライト
+        isEye = mat == EYE
+        for side in (1, -1):
+            ex, ey = EYE_C[0] * side, EYE_C[1]
+            sel = isEye & (np.sign(h[:, 0]) == side)
+            dx, dy = h[:, 0] - ex, h[:, 1] - ey
+            paint(sel, EYE_DARK)
+            paint(sel, EYE_LIGHT, 0.6 * _ss(0.0, -0.06, dy))
+            hl = ((dx + 0.02) ** 2 + (dy - 0.025) ** 2) < 0.022 ** 2
+            hl2 = ((dx - 0.024) ** 2 + (dy + 0.027) ** 2) < 0.0095 ** 2
+            spark = ((dx - 0.028) ** 2 + (dy - 0.012) ** 2) < 0.006 ** 2
+            paint(sel & (hl | hl2), WHITE)
+            paint(sel & spark, (1.0, 0.85, 0.5))
+        col[mat == NOSE] = NOSE_COL
+        col[mat == BOW] = BOW_COL
+        if self.c.expression == "smug":
+            half_lid(col, h, mat == EYE, EYE_C, ORANGE, LINE)
+        # 鼻のツヤ
+        nq = h - np.array(NOSE_C, F)
+        paint((mat == NOSE) & (((nq[:, 0] + 0.012) ** 2 + (nq[:, 1] - 0.012) ** 2) < 0.011 ** 2), (0.6, 0.5, 0.45))
+        return col

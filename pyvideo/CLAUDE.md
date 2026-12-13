@@ -1,0 +1,18 @@
+# pyvideo working notes (for Claude)
+
+- An app that makes 3D animation with Python only (NumPy SDF raymarching + SciPy audio + ffmpeg).
+- **Registered character: Shiba Inu "Renren-kun"**. When the user mentions "Renren" or "Renren-kun",
+  use `characters/renren.py` and follow the design rules in `characters/RENREN.md` (colors, eyebrow dots, ω mouth, expressions).
+- Always work in this order: `preview` (low resolution) / `sheet` → look at the images and fix problems yourself → then the full render.
+- **Registered character: white bunny "Aiai-chan"**: `characters/aiai.py`, design notes in `characters/AIAI.md` (watch out: long eyelashes make her look angry).
+- **Registered character: little imp bunny "Lala-chan"**: `characters/lala.py`, design notes in `characters/LALA.md` (pink, horns, bat wings, devil tail, D-shaped smile, optional witch hat).
+- **Registered character: comforting penguin "Kokoron-kun"**: `characters/kokoron.py`, design notes in `characters/KOKORON.md` (round egg shape, two-lobed white face, calm closed eyes by default, mug and snorkel props, slow and gentle movements).
+- **Read `characters/CAST.md` for personalities, voices, relationships and how each character talks** (the user-set "Voice and personality" table at the top takes priority) (summarized from 11 four-panel comics). Use `python make_video.py sheet --character cast` to check all four side by side.
+- To put several characters in one shot, return a list from `Shot.character`.
+- Scenes are listed in `scene.SCENES` (snow / renren / renren_sheet / aiai_sheet / lala_sheet / kokoron_sheet / cast_sheet). Pick one with `--scene`.
+- To add a new character, put it under `characters/` and add it to `REGISTRY`.
+- **セリフ（吹き出し・字幕）**: `Shot(..., lines=[Line("aiai", "セリフ", 開始秒, 終了秒, style=...)])`。style は bubble / think（心の声）/ subtitle / both。話し手が画面外なら自動で字幕。話しているキャラは自動で口パクする。実装は `overlay.py`。セリフの文言だけ直したときは `python make_video.py lines --scene ...` → `encode` で、3Dを描き直さずに済む。
+- セリフは `characters/CAST.md` の声・性格に合わせて書く（れんれん：明るく頼れるが恋愛だと噛む／あいあい：可愛らしく家庭的／ララ：色っぽいお姉さん口調で面白がる／こころん：のんびり語尾を伸ばす）。見本は scene.py の `BENTO_SHOTS`（`--scene bento`）。
+- **BGM**: `music.py` が曲調（MOODS）×シードで作曲・演奏する。曲調は snow / romance / sunny / kitchen / mischief / healing / flustered / lullaby / march / rain（一覧は `python music.py`、試聴用は `python music.py demo`）。作品ごとの既定は `scene.SCENE_MUSIC`、カットごとに変えるなら `Shot(..., music="mischief")`（0.8秒でクロスフェード）。一時的に変えるなら `make_video.py encode --music healing --music-seed 3`（3D描き直し不要）。
+- キャラのテーマ曲：れんれん=sunny、あいあい=kitchen、ララ=mischief、こころん=healing。照れ・あたふた=flustered、デート=romance。
+
