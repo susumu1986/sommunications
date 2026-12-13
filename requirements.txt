@@ -1,3 +1,5 @@
 numpy>=1.26
 scipy>=1.11
 pillow>=10.0
+bpy==5.3.1        # Blenderで描く場合のみ（blender/）
+scikit-image>=0.22  # キャラをポリゴンに変換（blender/export_mesh.py）
