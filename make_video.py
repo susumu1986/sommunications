@@ -5,7 +5,7 @@
   python make_video.py render           # 本番描画（途中で落ちても続きから再開）
   python make_video.py all              # 描画 → 音声合成 → mp4書き出し まで一括
   python make_video.py encode           # 既にあるフレームと音をmp4にまとめる
-  python make_video.py sheet            # キャラの設定画（正面・横・後ろ・表情）を描く
+  python make_video.py sheet [--character aiai]  # キャラの設定画（正面・横・後ろ・表情）
 
   --scene snow | renren                  # 作品の切り替え（既定: snow）
 """
@@ -94,13 +94,14 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("cmd", choices=["preview", "render", "audio", "encode", "all", "sheet"])
     ap.add_argument("--scene", default="snow", help="snow / renren")
+    ap.add_argument("--character", default="renren", help="sheet: renren / aiai")
     ap.add_argument("--width", type=int, default=1920)
     ap.add_argument("--height", type=int, default=1080)
     ap.add_argument("--step", type=int, default=6, help="preview: 何フレームおきに描くか")
     ap.add_argument("--workers", type=int, default=os.cpu_count())
     args = ap.parse_args()
     if args.cmd == "sheet":
-        args.scene = "renren_sheet"
+        args.scene = f"{args.character}_sheet"
     scene.use(args.scene)
     out = os.path.join(OUT, args.scene) if args.scene != "snow" else OUT
 

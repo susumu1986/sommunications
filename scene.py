@@ -47,6 +47,7 @@ class Character:
     pose: str = "sit"       # れんれんくん: "sit"(おすわり) / "stand"(二足で立つ・歩く)
     walk_phase: float = 0.0  # 二足歩行の足の位相（ラジアン。時間とともに増やすと歩く）
     arm_raise: float = 0.0   # 腕を上げる（0=下ろす, 1=胸の前でグー）
+    mouth_open: float = 0.0  # 口を開ける（0〜1。あいあいちゃんのセリフ用）
 
 
 @dataclass
@@ -278,10 +279,23 @@ RENREN_SHOTS = [
 ]
 
 
-def _sheet(name, cam_yaw, **kw):
-    d = 3.4
-    cam = Camera(pos=(d * math.sin(cam_yaw), 0.68, d * math.cos(cam_yaw)), target=(0, 0.62, 0), fov=30)
-    return Shot(name, 1, lambda u, c=cam: c, lambda u, k=kw: renren(**k), STUDIO)
+def aiai(**kw):
+    """あいあいちゃんの標準設定。二足で立つ・カメラ側(+Z)向き。"""
+    base = dict(kind="aiai", radius=0.54, x=0.0, z=0.0, yaw=0.0, pose="stand")
+    base.update(kw)
+    return Character(**base)
+
+
+def _sheet(name, cam_yaw, who=None, d=3.4, ty=0.62, **kw):
+    who = who or renren
+    cam = Camera(pos=(d * math.sin(cam_yaw), ty + 0.06, d * math.cos(cam_yaw)), target=(0, ty, 0), fov=30)
+    return Shot(name, 1, lambda u, c=cam: c, lambda u, k=kw: who(**k), STUDIO)
+
+
+def _duo(u):
+    # 4コマの2コマ目：あいあいちゃんが「れんれんくん！あのね」と声をかける
+    return [renren(x=-0.42, yaw=0.35, pose="stand", walk_phase=0.9),
+            aiai(x=0.42, yaw=-0.5, arm_raise=1.0, mouth_open=1.0, tail_wag=0.6)]
 
 
 # 設定画（ターンアラウンド＋表情）
@@ -293,7 +307,17 @@ RENREN_SHEET = [
     _sheet("fist", 0.35, pose="stand", arm_raise=1.0), _sheet("tilt", 0.25, head_tilt=0.25),
 ]
 
-SCENES = {"snow": SNOW_SHOTS, "renren": RENREN_SHOTS, "renren_sheet": RENREN_SHEET}
+AIAI_SHEET = [
+    _sheet("front", 0.0, aiai, ty=0.7), _sheet("3/4", 0.7, aiai, ty=0.7),
+    _sheet("side", 1.57, aiai, ty=0.7), _sheet("back", 3.14, aiai, ty=0.7),
+    _sheet("walk", 0.5, aiai, ty=0.7, walk_phase=1.3), _sheet("talk", 0.3, aiai, ty=0.7, arm_raise=1.0, mouth_open=1.0),
+    _sheet("happy", 0.0, aiai, ty=0.7, expression="happy", tail_wag=1.0),
+    _sheet("sit", 0.4, aiai, ty=0.6, pose="sit", head_tilt=0.2),
+    Shot("with_renren", 1, lambda u: Camera((0.0, 0.75, 4.4), (0, 0.62, 0), 34), _duo, STUDIO),
+]
+
+SCENES = {"snow": SNOW_SHOTS, "renren": RENREN_SHOTS, "renren_sheet": RENREN_SHEET,
+          "aiai_sheet": AIAI_SHEET}
 
 
 def use(name):

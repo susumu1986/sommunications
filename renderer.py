@@ -163,10 +163,37 @@ class World:
     def __init__(self, ch: Character, look: Look):
         GROUND_AMP[0] = look.ground_amp
         self.trees = look.trees
-        self.char = None
-        if ch.visible:
-            self.char = (CharGeo(ch) if ch.kind == "mochi"
-                         else make_character(ch, ground_height))
+        # 1人でも複数人（リスト）でもOK
+        chars = ch if isinstance(ch, (list, tuple)) else [ch]
+        self.chars = [CharGeo(c) if c.kind == "mochi" else make_character(c, ground_height)
+                      for c in chars if c.visible]
+        self.char = self.chars[0] if self.chars else None
+        self.char_mats = sorted({m for c in self.chars for m in c.mats})
+        self.outline_mats = sorted({m for c in self.chars for m in c.outline_mats})
+
+    def char_sdf(self, c, p):
+        cdist = length(p - c.center) - c.bound
+        near = cdist < 0.3
+        cd = cdist + 0.3
+        cm = np.full(len(p), GROUND)
+        if near.any():
+            dn, mn = c.sdf(p[near])
+            cd[near], cm[near] = dn, mn
+        return cd, cm
+
+    def colorize_chars(self, p, n, mat, alb):
+        """キャラの表面に模様を塗る。複数キャラのときは一番近いキャラを選ぶ。"""
+        sel = np.nonzero(np.isin(mat, self.char_mats))[0]
+        if sel.size == 0:
+            return
+        ds = np.stack([self.char_sdf(c, p[sel])[0] for c in self.chars], 0)
+        owner = ds.argmin(0)
+        for k, c in enumerate(self.chars):
+            if c.colorize is None:
+                continue
+            s = sel[owner == k]
+            if s.size:
+                alb[s] = c.colorize(p[s], n[s], mat[s])
 
     def map(self, p, want_mat=False):
         g = (p[:, 1] - ground_height(p[:, 0], p[:, 2])) * 0.8
@@ -178,15 +205,9 @@ class World:
             d = np.minimum(d, leaves)
             mat = np.where(trunk < d, TRUNK, mat)
             d = np.minimum(d, trunk)
-        if self.char is not None:
+        for c in self.chars:
             # 遠くの点はバウンディング球の距離で済ませる（高速化）
-            cdist = length(p - self.char.center) - self.char.bound
-            near = cdist < 0.3
-            cd = cdist + 0.3
-            cm = np.full(len(p), GROUND)
-            if near.any():
-                dn, mn = self.char.sdf(p[near])
-                cd[near], cm[near] = dn, mn
+            cd, cm = self.char_sdf(c, p)
             mat = np.where(cd < d, cm, mat)
             d = np.minimum(d, cd)
         if not want_mat:
@@ -397,10 +418,9 @@ def render_frame(shot, u, time_s, w, h, max_steps=110):
             paint_flowers(p[gsel], sub)
             alb[gsel] = sub
         is_char = np.zeros(len(hi), bool)
-        if world.char is not None:
-            is_char = np.isin(mat, world.char.mats)
-            if world.char.colorize is not None and is_char.any():
-                alb[is_char] = world.char.colorize(p[is_char], n[is_char], mat[is_char])
+        if world.chars:
+            is_char = np.isin(mat, world.char_mats)
+            world.colorize_chars(p, n, mat, alb)
         # 木の上向きの面には雪が積もる
         patch = (np.sin(p[:, 0] * 6.1) * np.sin(p[:, 1] * 8.3 + 1.0) * np.sin(p[:, 2] * 5.7)
                  + 0.5 * np.sin(p[:, 0] * 17.0 + p[:, 2] * 13.0))
@@ -443,7 +463,7 @@ def render_frame(shot, u, time_s, w, h, max_steps=110):
 
     # 輪郭線（キャラの外形・パーツの境目に茶色の線）
     if look.outline and world.char is not None and hi.size:
-        col = draw_outline(col, t, hit, hi, mat, world.char.outline_mats, w, h)
+        col = draw_outline(col, t, hit, hi, mat, world.outline_mats, w, h)
 
     # 雪・花びら
     pos, size = snow_particles(time_s, ro, look)

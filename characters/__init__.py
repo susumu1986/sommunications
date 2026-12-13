@@ -1,8 +1,10 @@
 """登録済みキャラクター。新しいキャラはここに追加する。"""
 from .renren import Renren
+from .aiai import Aiai
 
 REGISTRY = {
     "renren": Renren,   # 柴犬れんれんくん（characters/RENREN.md）
+    "aiai": Aiai,       # 白うさぎ あいあいちゃん（characters/AIAI.md）
 }
 
 

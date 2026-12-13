@@ -4,5 +4,7 @@
 - **Registered character: Shiba Inu "Renren-kun"**. When the user mentions "Renren" or "Renren-kun",
   use `characters/renren.py` and follow the design rules in `characters/RENREN.md` (colors, eyebrow dots, ω mouth, expressions).
 - Always work in this order: `preview` (low resolution) / `sheet` → look at the images and fix problems yourself → then the full render.
-- Scenes are listed in `scene.SCENES` (snow / renren / renren_sheet). Pick one with `--scene`.
+- **Registered character: white bunny "Ai-chan"**: `characters/aiai.py`, design notes in `characters/AIAI.md` (watch out: long eyelashes make her look angry).
+- To put several characters in one shot, return a list from `Shot.character`.
+- Scenes are listed in `scene.SCENES` (snow / renren / renren_sheet / aiai_sheet). Pick one with `--scene`.
 - To add a new character, put it under `characters/` and add it to `REGISTRY`.
