@@ -36,7 +36,8 @@ Model sheet: `python make_video.py sheet --character aiai`
 | Parameter | Meaning |
 |---|---|
 | `expression="normal" / "happy" / "wink" / "talk"` | normal / happy closed eyes / wink / talking (open mouth) |
-| `mouth_open` | how wide the mouth is open, 0–1 (animate it for dialogue lip-sync) |
+| `mouth_open` | how wide the mouth is open, 0–1 (animate it for dialogue lip-sync). **With `expression="happy"` it becomes a wide D-shaped smile** (the comics' classic smile) |
+| `expression="smug"` | half-lidded eyes |
 | `arm_raise` | 1 = **one hand reaching forward** ("You know what…!", offering the candy) |
 | `tail_wag` | wiggles the ears (and the tail) |
 | plus `blink`, `head_tilt`, `look_up`, `bob`, `squash`, `yaw` | same as Renren-kun |

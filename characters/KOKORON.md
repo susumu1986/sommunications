@@ -11,15 +11,19 @@ Model sheet: `python make_video.py sheet --character kokoron`
 - Proportions: **a very round egg-shaped body; the head and body are almost one piece** (hardly any neck). Shorter than the other characters.
 - Pose: standing only. `walk_phase` makes it waddle; adding `head_tilt` makes the waddle feel more natural.
 
-## Colors
+## Colors (matched to the 11 four-panel comics)
 | Part | Color (RGB 0–1) |
 |---|---|
-| Head, back, flippers | warm blackish grey `(0.27, 0.25, 0.26)` |
-| Face | white `(0.99, 0.96, 0.92)` — **two round lobes joined together; the dark fur forms a triangle pointing down between the eyes** |
-| Belly | cream `(0.98, 0.94, 0.88)`, flowing straight on from the white face (no line between them) |
-| Beak, feet | orange `(0.98, 0.64, 0.14)`, slightly darker underneath the beak |
+| Head (neck and up) | **navy** `(0.24, 0.31, 0.50)` — like a cap |
+| Body, flippers, tail | **blue-grey** `(0.64, 0.68, 0.77)` — like a chick's fluffy down |
+| Face | white `(0.99, 0.98, 0.96)` — **two round lobes joined together; the navy forms a triangle pointing down between the eyes** |
+| Belly | a white oval `(0.97, 0.96, 0.94)` |
+| Beak, feet | bright orange `(0.98, 0.72, 0.22)` |
 | Cheek blush | pink `(0.97, 0.62, 0.60)` |
 | Eyes | small, round and dark, with one white highlight |
+
+## Shape
+- A big round head and a pear-shaped body. **The neck pinches in slightly, and the color changes from navy to grey there.**
 
 ## Expressions
 | Parameter | Meaning |
@@ -38,8 +42,8 @@ Model sheet: `python make_video.py sheet --character kokoron`
 - Sipping cocoa on a cushion, surrounded by hearts
 - Asleep in a futon with a stuffed polar bear (moon and "Zzz")
 - Snorkelling in the sea holding a starfish (corals and bubbles)
-- In the third illustration it has a devil tail (maybe dressed up in Lala-chan's style? Ask the user before adding it)
+- In the third illustration he has a devil tail (none in the comics, so it isn't added)
+- From the comics: glowing warmly while everyone hugs him, the "puru-puru" dance, a second nap together
 
 ## Watch out
-- If the face white ends at the head/body boundary, a straight dark line appears under the chin.
-  Paint the face white and the belly cream so they connect.
+- Do not make him black or charcoal grey (the early version was wrong). **Navy head + blue-grey body** is correct.

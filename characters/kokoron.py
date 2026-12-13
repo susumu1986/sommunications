@@ -14,10 +14,11 @@ from .renren import (Renren, ellipsoid, smin, round_cone, mirror, _len, _ss, _le
 MUG, GOGGLE, TUBE = 32, 33, 34
 
 # ---- カラーパレット（イラストから採色）
-DARK = np.array((0.27, 0.25, 0.26), F)       # 頭・背中・フリッパー（あたたかみのある黒灰）
-FACE = np.array((0.99, 0.96, 0.92), F)       # 顔の白
-BELLY = np.array((0.98, 0.94, 0.88), F)      # お腹のクリーム
-ORANGE = np.array((0.98, 0.64, 0.14), F)     # くちばし・足
+NAVY = np.array((0.24, 0.31, 0.50), F)       # 頭（ネイビーの帽子のような毛）
+DARK = np.array((0.64, 0.68, 0.77), F)       # 体・フリッパー（ひなのふわふわ毛：青みのグレー）
+FACE = np.array((0.99, 0.98, 0.96), F)       # 顔の白
+BELLY = np.array((0.97, 0.96, 0.94), F)      # お腹の白
+ORANGE = np.array((0.98, 0.72, 0.22), F)     # くちばし・足（明るいオレンジ）
 BLUSH = np.array((0.97, 0.62, 0.60), F)
 EYE_COL = np.array((0.12, 0.08, 0.07), F)
 LINE = np.array((0.30, 0.20, 0.16), F)
@@ -29,11 +30,11 @@ GOG_YELLOW = np.array((0.98, 0.85, 0.25), F)
 GOG_BLUE = np.array((0.35, 0.62, 0.92), F)
 STRAP = np.array((0.15, 0.13, 0.13), F)
 
-HEAD_C, HEAD_R = (0.0, 0.72, 0.01), (0.31, 0.27, 0.28)
-BODY_C, BODY_R = (0.0, 0.33, 0.0), (0.33, 0.33, 0.29)
-BEAK_C, BEAK_R = (0.0, 0.635, 0.285), (0.068, 0.036, 0.05)
-EYE_C, EYE_R = (0.125, 0.695, 0.255), (0.034, 0.042, 0.02)
-BLUSH_C = (0.185, 0.60)
+HEAD_C, HEAD_R = (0.0, 0.74, 0.01), (0.32, 0.29, 0.29)  # 頭は大きめでまんまる
+BODY_C, BODY_R = (0.0, 0.32, 0.0), (0.31, 0.31, 0.27)
+BEAK_C, BEAK_R = (0.0, 0.655, 0.295), (0.062, 0.034, 0.045)
+EYE_C, EYE_R = (0.125, 0.715, 0.262), (0.036, 0.044, 0.02)
+BLUSH_C = (0.19, 0.625)
 
 
 def layout(c):
@@ -115,7 +116,7 @@ class Kokoron(Renren):
         q = self.local(p)
         fur, eyes, beak = self._parts(q)
         head, _, body, arm, _, foot, tail = fur
-        d = smin(head, body, 0.12)
+        d = smin(head, body, 0.07)  # 頭と体の境目が少しわかる程度に
         d = smin(d, arm, 0.03)
         d = smin(d, tail, 0.03)
         d = np.minimum(d, foot)
@@ -143,15 +144,17 @@ class Kokoron(Renren):
 
         isH = (mat == HEAD) | (mat == BODY)
         front = _ss(0.05, 0.14, h[:, 2])
+        # 頭はネイビー（首から上）。体は青みグレーのまま
+        paint(isH, NAVY, _ss(0.47, 0.52, h[:, 1]))
         # 顔の白：2つの丸がくっついた形（眉間に黒い毛が三角にのこる）
-        lobe = np.sqrt((ax - 0.115) ** 2 + ((h[:, 1] - 0.665) / 1.05) ** 2)
+        lobe = np.sqrt((ax - 0.115) ** 2 + ((h[:, 1] - 0.69) / 1.05) ** 2)
         face = _ss(0.165, 0.15, lobe)
-        face = np.maximum(face, _ss(0.61, 0.59, h[:, 1]) * _ss(0.25, 0.22, ax))
+        face = np.maximum(face, _ss(0.635, 0.615, h[:, 1]) * _ss(0.26, 0.23, ax))
         # お腹の楕円（顔の白とつながる）
-        bx, by = q[:, 0] / 0.25, (q[:, 1] - 0.3) / 0.27
+        bx, by = q[:, 0] / 0.21, (q[:, 1] - 0.28) / 0.22
         belly = _ss(1.0, 0.92, np.sqrt(bx * bx + by * by)) * _ss(0.05, 0.15, q[:, 2])
         paint(isH, BELLY, belly)
-        paint(isH, FACE, face * front * _ss(0.42, 0.5, h[:, 1]))
+        paint(isH, FACE, face * front * _ss(0.5, 0.56, h[:, 1]))
         # ほっぺ
         cx, cy = (ax - BLUSH_C[0]) / 0.055, (h[:, 1] - BLUSH_C[1]) / 0.04
         paint(isH & (h[:, 2] > 0.1), BLUSH, 0.85 * _ss(1.0, 0.55, np.sqrt(cx * cx + cy * cy)))

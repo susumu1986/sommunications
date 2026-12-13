@@ -94,7 +94,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("cmd", choices=["preview", "render", "audio", "encode", "all", "sheet"])
     ap.add_argument("--scene", default="snow", help="snow / renren")
-    ap.add_argument("--character", default="renren", help="sheet: renren / aiai / lala / kokoron")
+    ap.add_argument("--character", default="renren", help="sheet: renren / aiai / lala / kokoron / cast（全員）")
     ap.add_argument("--width", type=int, default=1920)
     ap.add_argument("--height", type=int, default=1080)
     ap.add_argument("--step", type=int, default=6, help="preview: 何フレームおきに描くか")

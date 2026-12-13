@@ -14,7 +14,7 @@ Implementation: `characters/renren.py`, model sheet: `python make_video.py sheet
 ## Colors (taken from the source illustrations)
 | Part | Color (RGB 0–1) |
 |---|---|
-| Fur (main) | **reddish Shiba brown** `(0.76, 0.40, 0.15)` |
+| Fur (main) | **golden Shiba orange-brown** `(0.84, 0.52, 0.22)` (matched to the 11 comics; avoid a reddish tint) |
 | Around the mouth, lower cheeks, eyebrow dots, belly V, paw tips, inner ears, inside of the tail | cream `(1.00, 0.90, 0.74)` |
 | Cheek blush | pink `(0.98, 0.60, 0.58)` |
 | Eyes | dark brown `(0.17, 0.08, 0.04)`, lighter brown toward the bottom, **one big + one small white highlight and a tiny yellow sparkle** |
@@ -29,9 +29,9 @@ Implementation: `characters/renren.py`, model sheet: `python make_video.py sheet
 - Eyes: big and round, set low on the face. Spaced wide apart.
 - **Eyebrow dots (麻呂眉, the classic Shiba eyebrow spots)**: two cream ovals above the eyes.
 - Mouth: a small "ω" under the nose (smiling).
-- Body (sitting): round. A cream V on the belly; front paws side by side; the hind legs bulge at the sides, with the soles (paw pads) facing forward.
+- Body (sitting): round. **A cream oval from chest to belly** (as in the comics); front paws side by side; the hind legs bulge at the sides, with the soles (paw pads) facing forward.
 - Body (standing): a round, slightly egg-shaped body with a **cream oval from chest to belly**. Short legs and short arms; hands and feet are cream.
-- Tail: curled into a round coil, sitting at the back on his right side (viewer's left when facing front).
+- Tail: a **big, fluffy** curled tail, wound into a round coil, sitting at the back on his right side (viewer's left when facing front).
 
 ## Expressions and motion (Character parameters)
 | Parameter | Meaning |
@@ -47,7 +47,13 @@ Implementation: `characters/renren.py`, model sheet: `python make_video.py sheet
 | `yaw` | facing direction (0 = toward the camera at +Z) |
 | `pose` | `"sit"` (sitting) / `"stand"` (standing on two legs) |
 | `walk_phase` | two-legged walking (increasing it over time makes him toddle; `scene.biped_walk(t)` sets it up) |
+| `mouth_open` | **open-mouthed smile** (0–1). With `expression="happy"` it's the comics' classic smile |
+| `expression="smug"` | half-lidded eyes (deadpan or a little sulky) |
+| `props=("bowtie",)` | bow tie (for the stage) |
 | `arm_raise` | 0 = arms down → 1 = **fists clenched in front of his chest** (the "OK, I can do this!" pose) |
+
+## Personality (from the comics)
+Shy and easily flustered. Has a crush on Ai-chan. Simple-minded: one word from her and he gets fired up. More in `CAST.md`.
 
 ## Illustration look (Look)
 For his scenes, use `outline=True, toon=0.6` (a brown outline and soft shading).

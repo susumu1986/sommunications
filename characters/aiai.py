@@ -7,7 +7,7 @@ pose="stand"（二足で立つ・歩く。既定）/ pose="sit"（おすわり�
 import math
 import numpy as np
 
-from .renren import (Renren, ellipsoid, smin, round_cone, mirror, _len, _ss, _lerp3,
+from .renren import (Renren, half_lid, ellipsoid, smin, round_cone, mirror, _len, _ss, _lerp3,
                      HEAD, EAR, BODY, ARM, LEG, FOOT, TAIL, EYE, NOSE, F)
 
 # ---- カラーパレット（4コマ漫画から採色）
@@ -179,9 +179,10 @@ class Aiai(Renren):
         mo = max(self.c.mouth_open, 1.0 if self.c.expression == "talk" else 0.0)
         if mo > 0.05:
             # 開いた口（「あのね！」「えっ!?」）
-            ox, oy = h[:, 0] / 0.038, (h[:, 1] - 0.565) / (0.03 * mo + 0.008)
+            wide = 0.048 if self.c.expression == "happy" else 0.038
+            ox, oy = h[:, 0] / wide, (h[:, 1] - 0.572) / (0.034 * mo + 0.008)
             r = np.sqrt(ox * ox + oy * oy)
-            if self.MOUTH_FLAT_TOP:  # 上が平らな「D」型の笑い口
+            if self.MOUTH_FLAT_TOP or self.c.expression == "happy":  # 上が平らな「D」型の笑い口
                 mf = mf & (h[:, 1] < 0.572)
             paint(mf, self.LINE, _ss(1.15, 1.0, r))
             paint(mf, self.MOUTH_IN, _ss(1.0, 0.9, r))
@@ -207,6 +208,7 @@ class Aiai(Renren):
             # 目のふち（外側上）から短く外へ。長いと眉毛に見えて怒り顔になるので注意
             lash = (lx > 0.04) & (lx < 0.066) & (np.abs(ly - (0.043 + 0.45 * (lx - 0.04))) < 0.0055 * op)
             paint(isH & (h[:, 2] > 0.1) & lash, self.LINE)
+
 
         # 耳の内側ピンク
         isE = mat == EAR
@@ -236,4 +238,6 @@ class Aiai(Renren):
             hl2 = ((dx - 0.02) ** 2 + (dy + 0.024) ** 2) < 0.008 ** 2
             paint(sel & (hl | hl2), self.WHITE)
         col[mat == NOSE] = self.NOSE_COL
+        if self.c.expression == "smug":
+            half_lid(col, h, isEye, self.EYE_C, self.FUR, self.LINE)
         return col

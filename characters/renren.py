@@ -12,11 +12,15 @@ F = np.float32
 
 # マテリアルID（renderer側のIDと重ならない番号）
 HEAD, EAR, BODY, ARM, LEG, FOOT, TAIL, EYE, NOSE = range(20, 29)
+BOW = 35  # 蝶ネクタイ（props=("bowtie",)）
+MOUTH_DARK = np.array((0.55, 0.18, 0.16), F)
+TONGUE = np.array((0.98, 0.55, 0.55), F)
+BOW_COL = np.array((0.22, 0.22, 0.28), F)
 FUR_MATS = (HEAD, EAR, BODY, ARM, LEG, FOOT, TAIL)
 MATS = FUR_MATS + (EYE, NOSE)
 
 # ---- カラーパレット（イラストから採色）
-ORANGE = np.array((0.76, 0.40, 0.15), F)   # 毛の茶色（赤みのある柴色）
+ORANGE = np.array((0.84, 0.52, 0.22), F)   # 毛の色（4コマ漫画の、黄みのある明るい柴色）
 CREAM = np.array((1.00, 0.90, 0.74), F)    # 口まわり・麻呂眉・お腹・足先
 BLUSH = np.array((0.98, 0.60, 0.58), F)    # ほっぺ
 EYE_DARK = np.array((0.17, 0.08, 0.04), F)  # 目（こげ茶）
@@ -35,7 +39,7 @@ EYE_C, EYE_R = (0.135, 0.67, 0.27), (0.062, 0.072, 0.035)
 NOSE_C, NOSE_R = (0.0, 0.632, 0.312), (0.046, 0.031, 0.03)
 BROW_C = (0.105, 0.79)
 BLUSH_C = (0.215, 0.585)
-TAIL_R, TAIL_r = 0.07, 0.075
+TAIL_R, TAIL_r = 0.08, 0.092  # ふさふさの巻きしっぽ（大きめ）
 HEAD_PIVOT = (0.0, 0.48, 0.0)
 FOOT_R = {"sit": (0.085, 0.06, 0.07), "stand": (0.078, 0.05, 0.1)}
 
@@ -116,6 +120,14 @@ def _ss(a, b, x):
     return t * t * (3 - 2 * t)
 
 
+def half_lid(col, h, is_eye, eye_c, fur, line):
+    """半目（したり顔・ジト目）：目の上半分を毛の色のまぶたで隠し、境目に線を引く。"""
+    dy = h[:, 1] - eye_c[1]
+    lid_y = 0.004 + 0.12 * np.abs(np.abs(h[:, 0]) - eye_c[0])  # 少しだけ外側が下がる
+    col[is_eye & (dy > lid_y + 0.008)] = fur
+    col[is_eye & (np.abs(dy - lid_y) <= 0.008)] = line
+
+
 # ---------------------------------------------------------------- 本体
 
 class Renren:
@@ -134,6 +146,8 @@ class Renren:
         self.r = np.array([f[2], 0, -f[0]], F)
         self.up = np.array([0, 1, 0], F)
         self.sq = c.squash
+        if "bowtie" in c.props:
+            self.mats = self.outline_mats = tuple(self.mats) + (BOW,)
         self.L = layout(c)
         self.center = self.o + self.up * (0.55 + 0.1 * (c.pose == "stand")) * self.S * c.squash
         self.bound = 0.8 * self.S
@@ -145,6 +159,8 @@ class Renren:
             self.eye_open = (0.0, 0.0)
         elif c.expression == "wink":
             self.eye_open = (max(c.blink, 0.0), 0.0)  # (右目, 左目)
+        elif c.expression == "smug":
+            self.eye_open = (c.blink, c.blink)  # 半目は色付けで「まぶた」を描く
         else:
             self.eye_open = (c.blink, c.blink)
 
@@ -217,10 +233,22 @@ class Renren:
         d = smin(d, foot, 0.03)
         d = smin(d, tail, 0.03)
         fur_mat = np.array(FUR_MATS)[np.argmin(np.stack(fur, 0), 0)]
-        dd = np.stack([d, eyes, nose], 0)
+        parts = [d, eyes, nose]
+        mats = [fur_mat, EYE, NOSE]
+        if "bowtie" in self.c.props:
+            parts.append(self.bowtie(self.head_local(q)))
+            mats.append(BOW)
+        dd = np.stack(parts, 0)
         which = dd.argmin(0)
-        mat = np.where(which == 0, fur_mat, np.where(which == 1, EYE, NOSE))
+        mat = np.choose(which, mats)
         return dd.min(0) * self.dist_scale(), mat
+
+    def bowtie(self, h):
+        """あごの下の蝶ネクタイ（舞台用）。"""
+        hm = mirror(h)
+        wing = ellipsoid(hm, (0.055, 0.40, 0.245), (0.055, 0.04, 0.025))
+        knot = ellipsoid(h, (0.0, 0.40, 0.255), (0.022, 0.024, 0.022))
+        return np.minimum(wing, knot)
 
     # -- 色（毛の模様・顔のパーツを「塗る」）
     def colorize(self, p, n, mat):
@@ -253,9 +281,21 @@ class Renren:
         # 口「ω」と鼻すじの線
         mf = isH & (h[:, 2] > 0.2)
         line = (np.abs(h[:, 0]) < 0.0065) & (h[:, 1] < 0.605) & (h[:, 1] > 0.575)
-        arc_r = np.sqrt((ax - 0.033) ** 2 + (h[:, 1] - 0.578) ** 2)
-        arc = (np.abs(arc_r - 0.033) < 0.0068) & (h[:, 1] < 0.58)
-        paint(mf & (line | arc), LINE)
+        mo = self.c.mouth_open
+        if mo > 0.05:
+            # 口を開けた笑顔（漫画で一番多い表情）：上が平らなD型＋舌
+            ox, oy = h[:, 0] / 0.05, (h[:, 1] - 0.577) / (0.04 * mo + 0.01)
+            r = np.sqrt(ox * ox + oy * oy)
+            m = mf & (h[:, 1] < 0.58)
+            paint(m, LINE, _ss(1.15, 1.0, r))
+            paint(m, MOUTH_DARK, _ss(1.0, 0.9, r))
+            tx, ty = h[:, 0] / 0.032, (h[:, 1] - 0.577 + 0.03 * mo) / (0.018 * mo + 0.005)
+            paint(m, TONGUE, _ss(1.0, 0.8, np.sqrt(tx * tx + ty * ty)) * _ss(1.0, 0.9, r))
+            paint(mf & line, LINE)
+        else:
+            arc_r = np.sqrt((ax - 0.033) ** 2 + (h[:, 1] - 0.578) ** 2)
+            arc = (np.abs(arc_r - 0.033) < 0.0068) & (h[:, 1] < 0.58)
+            paint(mf & (line | arc), LINE)
         # 閉じ目（にっこり「∩」）
         for side, op in ((1, self.eye_open[0]), (-1, self.eye_open[1])):
             if op > 0.12:
@@ -280,9 +320,9 @@ class Renren:
             bx, by = q[:, 0] / 0.15, (q[:, 1] - 0.36) / 0.22
             paint(isB & (q[:, 2] > 0.05), CREAM, _ss(1.0, 0.9, np.sqrt(bx * bx + by * by)))
         else:
-            # おすわり：お腹のV字
-            width = 0.13 * (1 - np.clip((q[:, 1] - 0.06) / 0.3, 0, 1))
-            paint(isB & (q[:, 2] > 0.05), CREAM, _ss(0.01, -0.01, np.abs(q[:, 0]) - width))
+            # おすわり：胸〜お腹のクリーム色（漫画の座り姿）
+            bx, by = q[:, 0] / 0.16, (q[:, 1] - 0.3) / 0.22
+            paint(isB & (q[:, 2] > 0.05), CREAM, _ss(1.0, 0.9, np.sqrt(bx * bx + by * by)))
         # 手先（グーの手）・足先はクリーム色
         for a in self.L["arms"]:
             hand = _len(q - np.array(a[1], F))
@@ -316,6 +356,9 @@ class Renren:
             paint(sel & (hl | hl2), WHITE)
             paint(sel & spark, (1.0, 0.85, 0.5))
         col[mat == NOSE] = NOSE_COL
+        col[mat == BOW] = BOW_COL
+        if self.c.expression == "smug":
+            half_lid(col, h, mat == EYE, EYE_C, ORANGE, LINE)
         # 鼻のツヤ
         nq = h - np.array(NOSE_C, F)
         paint((mat == NOSE) & (((nq[:, 0] + 0.012) ** 2 + (nq[:, 1] - 0.012) ** 2) < 0.011 ** 2), (0.6, 0.5, 0.45))

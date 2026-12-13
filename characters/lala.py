@@ -13,8 +13,9 @@ from .renren import (ellipsoid, smin, round_cone, mirror, _len, _ss,
                      HEAD, EAR, BODY, ARM, LEG, FOOT, TAIL, EYE, NOSE, FUR_MATS, F)
 
 HORN, WING, HAT = 29, 30, 31
-DARK = np.array((0.30, 0.17, 0.13), F)        # 角・羽・悪魔しっぽ（こげ茶）
-DARK_HI = np.array((0.45, 0.28, 0.22), F)
+DARK = np.array((0.30, 0.20, 0.34), F)        # 羽・悪魔しっぽ（こい紫）
+HORN_COL = np.array((0.34, 0.17, 0.26), F)    # 角（赤紫がかったこげ茶）
+HORN_HI = np.array((0.78, 0.36, 0.46), F)     # 角の前側のツヤ（ピンクがかった赤）
 HAT_COL = np.array((0.40, 0.32, 0.46), F)     # 魔女帽子（すみれ色）
 HAT_BAND = np.array((0.52, 0.42, 0.70), F)
 
@@ -46,7 +47,7 @@ def wing_2d(u, v):
 class Lala(Aiai):
     """1フレーム分のララちゃん。"""
 
-    FUR = np.array((0.97, 0.66, 0.58), F)        # サーモンピンクの毛
+    FUR = np.array((0.96, 0.63, 0.66), F)        # ピンクの毛（4コマ漫画の色）
     SHADE = np.array((0.99, 0.80, 0.74), F)      # 口まわり
     EAR_PINK = np.array((0.93, 0.50, 0.50), F)   # 耳の内側（濃いめ）
     BLUSH = np.array((0.95, 0.44, 0.42), F)      # ほっぺ（濃いめ）
@@ -55,7 +56,7 @@ class Lala(Aiai):
     NOSE_COL = np.array((0.30, 0.16, 0.12), F)
     HEAD_R = (0.32, 0.29, 0.29)
     CHEEK_C, CHEEK_R = (0.13, 0.60, 0.07), (0.18, 0.15, 0.18)
-    EAR_A, EAR_B, EAR_RA, EAR_RB = (0.10, 0.86, -0.02), (0.20, 1.14, -0.03), 0.085, 0.075
+    EAR_A, EAR_B, EAR_RA, EAR_RB = (0.10, 0.86, -0.02), (0.17, 1.23, -0.04), 0.085, 0.072  # あいあいちゃんと同じくらい長い
     EYE_C, EYE_R = (0.125, 0.665, 0.245), (0.062, 0.072, 0.03)
     NOSE_C = (0.0, 0.628, 0.282)
     MUZZLE_C = (0.0, 0.59, 0.2)
@@ -72,9 +73,11 @@ class Lala(Aiai):
 
     # -- 追加パーツ
     def _horns(self, h):
+        """外向きに反った小さな角（2本の円すいをつないで曲げる）。"""
         hm = mirror(h)
-        d, _ = round_cone(hm, (0.17, 0.86, 0.05), (0.22, 0.98, 0.02), 0.042, 0.008)
-        return d
+        d1, _ = round_cone(hm, (0.15, 0.86, 0.07), (0.21, 0.97, 0.05), 0.048, 0.03)
+        d2, _ = round_cone(hm, (0.21, 0.97, 0.05), (0.28, 1.02, 0.03), 0.03, 0.008)
+        return smin(d1, d2, 0.015)
 
     def _wings(self, q):
         rx, ry, rz = self.L["wing_root"]
@@ -144,9 +147,12 @@ class Lala(Aiai):
         col = super().colorize(p, n, mat)
         q = self.local(p)
         h = self.head_local(q)
-        col[mat == HORN] = DARK
-        # 角の先は少し明るく（ツヤ）
-        col[(mat == HORN) & (h[:, 1] > 0.95)] = DARK_HI
+        isHorn = mat == HORN
+        col[isHorn] = HORN_COL
+        # 角の前側にピンクがかった赤のツヤ
+        nl = np.stack([n @ self.r, n @ self.up, n @ self.f], -1)
+        hi = isHorn & (nl[:, 2] > 0.35) & (h[:, 1] < 0.99)
+        col[hi] = col[hi] * 0.4 + HORN_HI * 0.6
         col[mat == WING] = DARK
         isHat = mat == HAT
         col[isHat] = HAT_COL

@@ -361,9 +361,32 @@ KOKORON_SHEET = [
     Shot("all", 1, lambda u: Camera((0.0, 0.85, 6.2), (0, 0.6, 0), 34), _quartet, STUDIO),
 ]
 
+def _lineup(u):
+    return [renren(x=-1.15, yaw=0.25, expression="happy", mouth_open=0.8, tail_wag=0.5),
+            aiai(x=-0.38, z=-0.15, expression="happy", mouth_open=0.7),
+            lala(x=0.38, z=-0.1, yaw=-0.2, pose="stand", expression="smug", tail_wag=0.5),
+            kokoron(x=1.15, yaw=-0.3, expression="happy")]
+
+
+# 4コマ漫画と見比べる用：各キャラの「らしい」表情とポーズ
+CAST_SHEET = [
+    _sheet("renren_sit_smile", 0.35, renren, expression="happy", mouth_open=0.8, tail_wag=0.6),
+    _sheet("renren_stage_bowtie", 0.3, renren, pose="stand", arm_raise=1.0, props=("bowtie",), mouth_open=0.5),
+    _sheet("renren_tail", 2.5, renren, tail_wag=0.3),
+    _sheet("aiai_smile", 0.3, aiai, ty=0.7, expression="happy", mouth_open=0.7),
+    _sheet("aiai_normal", 0.0, aiai, ty=0.7),
+    _sheet("lala_smug", 0.3, lala, pose="stand", ty=0.7, expression="smug", mouth_open=0.0),
+    _sheet("lala_smile", -0.3, lala, pose="stand", ty=0.7, expression="happy", mouth_open=0.8, tail_wag=0.8),
+    _sheet("lala_back", 2.6, lala, pose="stand", ty=0.7),
+    _sheet("kokoron_eyes", 0.0, kokoron, expression="normal"),
+    _sheet("kokoron_smile", 0.4, kokoron, expression="happy", arm_raise=0.3),
+    _sheet("kokoron_side", 1.3, kokoron, expression="normal"),
+    Shot("all", 1, lambda u: Camera((0.0, 0.85, 6.2), (0, 0.6, 0), 34), _lineup, STUDIO),
+]
+
 SCENES = {"snow": SNOW_SHOTS, "renren": RENREN_SHOTS, "renren_sheet": RENREN_SHEET,
           "aiai_sheet": AIAI_SHEET, "lala_sheet": LALA_SHEET,
-          "kokoron_sheet": KOKORON_SHEET}
+          "kokoron_sheet": KOKORON_SHEET, "cast_sheet": CAST_SHEET}
 
 
 def use(name):
