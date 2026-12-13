@@ -7,14 +7,15 @@ Implementation: `characters/renren.py`, model sheet: `python make_video.py sheet
 ## Basic info
 - Name: **Renren-kun** (柴犬れんれんくん, a Shiba Inu)
 - Call him from the app with: `Character(kind="renren")`, or the shortcut `scene.renren(...)`
-- Proportions: about 2 heads tall, a chibi with a big head. Sitting pose is the default.
-- Size: `radius=0.5` gives a sitting height of about 1.1 (normal size). Scale him with `radius`.
+- Proportions: about 2 heads tall, a **round** chibi with a big head. Two poses: **sitting (`pose="sit"`) and standing on two legs (`pose="stand"`)**.
+- Reference: the brown Shiba from the four-panel comic (shy, kind-hearted; a bit flustered around Ai-chan, the bunny).
+- Size: `radius=0.5` gives a sitting height of about 1.1 and a standing height of about 1.25. Scale him with `radius`.
 
 ## Colors (taken from the source illustrations)
 | Part | Color (RGB 0–1) |
 |---|---|
-| Fur (main) | orange `(0.93, 0.60, 0.27)` |
-| Around the mouth, lower cheeks, eyebrow dots, belly V, paw tips, inner ears, inside of the tail | cream `(1.00, 0.93, 0.80)` |
+| Fur (main) | **reddish Shiba brown** `(0.76, 0.40, 0.15)` |
+| Around the mouth, lower cheeks, eyebrow dots, belly V, paw tips, inner ears, inside of the tail | cream `(1.00, 0.90, 0.74)` |
 | Cheek blush | pink `(0.98, 0.60, 0.58)` |
 | Eyes | dark brown `(0.17, 0.08, 0.04)`, lighter brown toward the bottom, **one big + one small white highlight and a tiny yellow sparkle** |
 | Nose | dark brown `(0.22, 0.12, 0.08)` with a small highlight |
@@ -28,7 +29,8 @@ Implementation: `characters/renren.py`, model sheet: `python make_video.py sheet
 - Eyes: big and round, set low on the face. Spaced wide apart.
 - **Eyebrow dots (麻呂眉, the classic Shiba eyebrow spots)**: two cream ovals above the eyes.
 - Mouth: a small "ω" under the nose (smiling).
-- Body: round. Two front paws side by side; the hind legs bulge at the sides, with the soles facing forward.
+- Body (sitting): round. A cream V on the belly; front paws side by side; the hind legs bulge at the sides, with the soles (paw pads) facing forward.
+- Body (standing): a round, slightly egg-shaped body with a **cream oval from chest to belly**. Short legs and short arms; hands and feet are cream.
 - Tail: curled into a round coil, sitting at the back on his right side (viewer's left when facing front).
 
 ## Expressions and motion (Character parameters)
@@ -43,6 +45,9 @@ Implementation: `characters/renren.py`, model sheet: `python make_video.py sheet
 | `tail_wag` | tail wag (-1 to 1; animate it with something like `sin(t*10)`) |
 | `bob` / `squash` | hop and squash/stretch |
 | `yaw` | facing direction (0 = toward the camera at +Z) |
+| `pose` | `"sit"` (sitting) / `"stand"` (standing on two legs) |
+| `walk_phase` | two-legged walking (increasing it over time makes him toddle; `scene.biped_walk(t)` sets it up) |
+| `arm_raise` | 0 = arms down → 1 = **fists clenched in front of his chest** (the "OK, I can do this!" pose) |
 
 ## Illustration look (Look)
 For his scenes, use `outline=True, toon=0.6` (a brown outline and soft shading).

@@ -44,6 +44,9 @@ class Character:
     expression: str = "normal"  # "normal" / "happy"(にっこり目) / "wink"
     head_tilt: float = 0.0  # 首かしげ（ラジアン）
     tail_wag: float = 0.0   # しっぽ振り（-1〜1）
+    pose: str = "sit"       # れんれんくん: "sit"(おすわり) / "stand"(二足で立つ・歩く)
+    walk_phase: float = 0.0  # 二足歩行の足の位相（ラジアン。時間とともに増やすと歩く）
+    arm_raise: float = 0.0   # 腕を上げる（0=下ろす, 1=胸の前でグー）
 
 
 @dataclass
@@ -193,16 +196,28 @@ STUDIO = Look(sun_dir=(0.4, 0.8, 0.7), sun_col=(1.0, 0.97, 0.92),
               outline=True, toon=0.6)
 
 
+def biped_walk(t, speed=0.55, hz=1.6):
+    """二足歩行：とことこ歩く（walk_phase・弾み・体の左右ゆれ）。"""
+    ph = t * hz * 2 * math.pi
+    return dict(pose="stand", walk_phase=ph, bob=0.035 * abs(math.cos(ph)),
+                squash=1 + 0.03 * abs(math.cos(ph)), head_tilt=0.06 * math.sin(ph))
+
+
 def _r1_cam(u):
     e = smooth(u)
-    return Camera(pos=lerp3((0.5, 0.75, 4.2), (0.25, 0.65, 3.0), e), target=(0, 0.5, 0), fov=34)
+    return Camera(pos=lerp3((0.6, 0.85, 4.4), (0.3, 0.75, 3.2), e), target=(0, 0.6, -0.4 * (1 - e)), fov=34)
 
 
 def _r1_char(u):
     t = u * 60 / FPS
-    tilt = 0.22 * smooth((u - 0.45) / 0.25)
-    return renren(blink=blink_at(t, (0.6, 2.1)), head_tilt=tilt,
-                  tail_wag=math.sin(t * 9), squash=1 + 0.015 * math.sin(t * 3))
+    walking = u < 0.7
+    tw = min(t, 0.7 * 60 / FPS)
+    z = -1.6 + 0.55 * tw
+    if walking:
+        st = biped_walk(t)
+    else:
+        st = dict(pose="stand", head_tilt=0.22 * smooth((u - 0.75) / 0.15))
+    return renren(z=z, blink=blink_at(t, (0.6, 2.1)), tail_wag=math.sin(t * 9), **st)
 
 
 def _r2_cam(u):
@@ -242,8 +257,21 @@ def _r4_char(u):
                   tail_wag=math.sin(t * 12))
 
 
+def _r0_cam(u):
+    return Camera(pos=(0.7, 0.85, 2.6 - 0.2 * smooth(u)), target=(0, 0.68, 0), fov=32)
+
+
+def _r0_char(u):
+    t = u * 48 / FPS
+    up = smooth((u - 0.25) / 0.2)
+    pump = 0.08 * abs(math.sin(t * 7)) * up
+    return renren(pose="stand", arm_raise=up, bob=pump, squash=1 + pump * 0.6,
+                  look_up=0.15 * up, blink=blink_at(t, (0.3,)), tail_wag=math.sin(t * 12) * up)
+
+
 RENREN_SHOTS = [
-    Shot("1_hello", 60, _r1_cam, _r1_char, MEADOW),
+    Shot("1_walk", 60, _r1_cam, _r1_char, MEADOW),
+    Shot("1b_fist", 48, _r0_cam, _r0_char, MEADOW),
     Shot("2_happy", 48, _r2_cam, _r2_char, MEADOW),
     Shot("3_wink", 56, _r3_cam, _r3_char, MEADOW),
     Shot("4_hop", 60, _r4_cam, _r4_char, MEADOW),
@@ -251,16 +279,18 @@ RENREN_SHOTS = [
 
 
 def _sheet(name, cam_yaw, **kw):
-    d = 3.2
-    cam = Camera(pos=(d * math.sin(cam_yaw), 0.62, d * math.cos(cam_yaw)), target=(0, 0.55, 0), fov=30)
+    d = 3.4
+    cam = Camera(pos=(d * math.sin(cam_yaw), 0.68, d * math.cos(cam_yaw)), target=(0, 0.62, 0), fov=30)
     return Shot(name, 1, lambda u, c=cam: c, lambda u, k=kw: renren(**k), STUDIO)
 
 
 # 設定画（ターンアラウンド＋表情）
 RENREN_SHEET = [
-    _sheet("front", 0.0), _sheet("three_quarter", 0.7), _sheet("side", 1.57), _sheet("back", 3.14),
-    _sheet("happy", 0.0, expression="happy"), _sheet("wink", 0.0, expression="wink"),
-    _sheet("tilt", 0.25, head_tilt=0.25), _sheet("look_up", 0.0, look_up=0.8, tail_wag=1.0),
+    _sheet("sit_front", 0.0), _sheet("sit_3/4", 0.7), _sheet("sit_side", 1.57), _sheet("sit_back", 3.14),
+    _sheet("stand_front", 0.0, pose="stand"), _sheet("walk_3/4", 0.7, pose="stand", walk_phase=1.3),
+    _sheet("walk_side", 1.57, pose="stand", walk_phase=1.57), _sheet("stand_back", 3.14, pose="stand"),
+    _sheet("happy", 0.0, expression="happy"), _sheet("wink", 0.3, pose="stand", expression="wink"),
+    _sheet("fist", 0.35, pose="stand", arm_raise=1.0), _sheet("tilt", 0.25, head_tilt=0.25),
 ]
 
 SCENES = {"snow": SNOW_SHOTS, "renren": RENREN_SHOTS, "renren_sheet": RENREN_SHEET}

@@ -2,7 +2,8 @@
 
 デザインの決まりごとは characters/RENREN.md にまとめています。
 座標はキャラ基準のローカル座標（足元が原点、y=上、z=正面、x=キャラの左右）。
-座った高さが約1.1になる大きさで作っています（2頭身・頭が大きいちびキャラ）。
+座った高さ約1.1・立った高さ約1.25（2頭身・頭が大きく丸いちびキャラ）。
+pose="sit"（おすわり）と pose="stand"（二足歩行。walk_phase で歩く）の2姿勢。
 """
 import math
 import numpy as np
@@ -15,8 +16,8 @@ FUR_MATS = (HEAD, EAR, BODY, ARM, LEG, FOOT, TAIL)
 MATS = FUR_MATS + (EYE, NOSE)
 
 # ---- カラーパレット（イラストから採色）
-ORANGE = np.array((0.93, 0.60, 0.27), F)   # 毛のオレンジ
-CREAM = np.array((1.00, 0.93, 0.80), F)    # 口まわり・麻呂眉・お腹・足先
+ORANGE = np.array((0.76, 0.40, 0.15), F)   # 毛の茶色（赤みのある柴色）
+CREAM = np.array((1.00, 0.90, 0.74), F)    # 口まわり・麻呂眉・お腹・足先
 BLUSH = np.array((0.98, 0.60, 0.58), F)    # ほっぺ
 EYE_DARK = np.array((0.17, 0.08, 0.04), F)  # 目（こげ茶）
 EYE_LIGHT = np.array((0.45, 0.25, 0.10), F)
@@ -26,20 +27,52 @@ PAD = np.array((0.78, 0.47, 0.40), F)      # 肉球
 WHITE = np.array((1.0, 1.0, 1.0), F)
 
 # ---- 形のパラメータ（ローカル座標）
-HEAD_C, HEAD_R = (0.0, 0.66, 0.0), (0.37, 0.31, 0.31)
-CHEEK_C, CHEEK_R = (0.17, 0.58, 0.07), (0.20, 0.16, 0.20)
+HEAD_C, HEAD_R = (0.0, 0.66, 0.0), (0.355, 0.32, 0.32)
+CHEEK_C, CHEEK_R = (0.15, 0.585, 0.07), (0.19, 0.16, 0.19)
 MUZZLE_C, MUZZLE_R = (0.0, 0.585, 0.22), (0.13, 0.09, 0.10)
-EAR_A, EAR_B, EAR_RA, EAR_RB = (0.20, 0.84, -0.02), (0.29, 1.07, 0.01), 0.12, 0.025
+EAR_A, EAR_B, EAR_RA, EAR_RB = (0.19, 0.86, -0.02), (0.255, 1.03, 0.0), 0.115, 0.045
 EYE_C, EYE_R = (0.135, 0.67, 0.27), (0.062, 0.072, 0.035)
 NOSE_C, NOSE_R = (0.0, 0.632, 0.312), (0.046, 0.031, 0.03)
 BROW_C = (0.105, 0.79)
 BLUSH_C = (0.215, 0.585)
-BODY_C, BODY_R = (0.0, 0.27, -0.02), (0.27, 0.27, 0.24)
-ARM_A, ARM_B, ARM_RA, ARM_RB = (0.12, 0.36, 0.13), (0.10, 0.10, 0.20), 0.075, 0.07
-THIGH_C, THIGH_R = (0.19, 0.13, 0.02), (0.13, 0.12, 0.16)
-FOOT_C, FOOT_R = (0.20, 0.055, 0.17), (0.085, 0.06, 0.07)
-TAIL_C, TAIL_R, TAIL_r = (0.16, 0.31, -0.22), 0.07, 0.075
+TAIL_R, TAIL_r = 0.07, 0.075
 HEAD_PIVOT = (0.0, 0.48, 0.0)
+FOOT_R = {"sit": (0.085, 0.06, 0.07), "stand": (0.078, 0.05, 0.1)}
+
+
+def _lerp3(a, b, t):
+    return tuple(x + (y - x) * t for x, y in zip(a, b))
+
+
+def layout(c):
+    """姿勢ごとの体のパーツ配置。左右(side=+1/-1)で別々に計算する（歩行で左右が違うため）。"""
+    L = {"arms": [], "legs": [], "feet": []}
+    w = c.tail_wag
+    if c.pose == "stand":
+        L["head_off"] = 0.15
+        L["body"] = ((0.0, 0.37, 0.0), (0.25, 0.26, 0.22))
+        for s in (1, -1):
+            ph = c.walk_phase + (0 if s > 0 else math.pi)
+            step = 0.075 * math.sin(ph)
+            lift = 0.035 * max(0.0, math.cos(ph))
+            swing = -0.08 * math.sin(ph)
+            L["legs"].append(((s * 0.10, 0.21, 0.0), (s * 0.11, 0.075 + lift, step), 0.085, 0.075))
+            L["feet"].append(((s * 0.11, 0.045 + lift, 0.045 + step), FOOT_R["stand"]))
+            down = (s * 0.27, 0.30, 0.05 + swing)
+            fist = (s * 0.12, 0.58, 0.21)  # 胸の前でぐっと握る（「よし、いける！」）
+            L["arms"].append(((s * 0.19, 0.50, 0.02), _lerp3(down, fist, c.arm_raise), 0.07, 0.068))
+        L["tail"] = (0.10 + 0.05 * w, 0.33 + 0.02 * abs(w), -0.2)
+    else:
+        L["head_off"] = 0.0
+        L["body"] = ((0.0, 0.27, -0.02), (0.29, 0.28, 0.26))
+        for s in (1, -1):
+            L["legs"].append(("thigh", (s * 0.19, 0.13, 0.02), (0.13, 0.12, 0.16)))
+            L["feet"].append(((s * 0.20, 0.055, 0.17), FOOT_R["sit"]))
+            down = (s * 0.10, 0.10, 0.20)
+            up = (s * 0.11, 0.45, 0.27)
+            L["arms"].append(((s * 0.12, 0.36, 0.13), _lerp3(down, up, c.arm_raise), 0.075, 0.07))
+        L["tail"] = (0.16 + 0.05 * w, 0.31 + 0.02 * abs(w), -0.22)
+    return L
 
 
 # ---------------------------------------------------------------- SDFの部品
@@ -101,8 +134,9 @@ class Renren:
         self.r = np.array([f[2], 0, -f[0]], F)
         self.up = np.array([0, 1, 0], F)
         self.sq = c.squash
-        self.center = self.o + self.up * 0.55 * self.S * c.squash
-        self.bound = 0.75 * self.S
+        self.L = layout(c)
+        self.center = self.o + self.up * (0.55 + 0.1 * (c.pose == "stand")) * self.S * c.squash
+        self.bound = 0.8 * self.S
         # 頭の回転（見上げる・首かしげ）
         self.pitch = 0.35 * c.look_up
         self.roll = c.head_tilt
@@ -130,7 +164,7 @@ class Renren:
     def head_local(self, q):
         """頭の回転を打ち消した座標（頭パーツはこの座標で評価）。"""
         piv = np.array(HEAD_PIVOT, F)
-        v = q - piv
+        v = q - piv - np.array((0, self.L["head_off"], 0), F)
         cp, sp = math.cos(self.pitch), math.sin(self.pitch)
         y = v[:, 1] * cp - v[:, 2] * sp
         z = v[:, 1] * sp + v[:, 2] * cp
@@ -140,8 +174,7 @@ class Renren:
         return np.stack([x, y2, z], -1) + piv
 
     def tail_center(self):
-        w = self.c.tail_wag
-        return (TAIL_C[0] + 0.05 * w, TAIL_C[1] + 0.02 * abs(w), TAIL_C[2])
+        return self.L["tail"]
 
     # -- 距離関数
     def _parts(self, q):
@@ -152,11 +185,14 @@ class Renren:
         head = smin(head, ellipsoid(h, MUZZLE_C, MUZZLE_R), 0.05)
         ear, _ = round_cone(hm, EAR_A, EAR_B, EAR_RA, EAR_RB, zscale=2.2)
 
-        qm = mirror(q)
-        body = ellipsoid(q, BODY_C, BODY_R)
-        arm, _ = round_cone(qm, ARM_A, ARM_B, ARM_RA, ARM_RB)
-        leg = ellipsoid(qm, THIGH_C, THIGH_R)
-        foot = ellipsoid(qm, FOOT_C, FOOT_R)
+        L = self.L
+        body = ellipsoid(q, *L["body"])
+        arm = np.minimum(*[round_cone(q, *a)[0] for a in L["arms"]])
+        legs = []
+        for lg in L["legs"]:
+            legs.append(ellipsoid(q, lg[1], lg[2]) if lg[0] == "thigh" else round_cone(q, *lg)[0])
+        leg = np.minimum(*legs)
+        foot = np.minimum(*[ellipsoid(q, fc, fr) for fc, fr in L["feet"]])
         t = q - np.array(self.tail_center(), F)
         tail = _len(np.stack([_len(t[:, 1:]) - TAIL_R, t[:, 0]], -1)) - TAIL_r
 
@@ -237,16 +273,26 @@ class Renren:
         inner = (np.abs(ax - axis_x) < 0.55 * rad) & (eh > 0.12)
         paint(isE & inner & (nl[:, 2] > 0.25), CREAM)
 
-        # お腹のV字
         isB = mat == BODY
-        width = 0.13 * (1 - np.clip((q[:, 1] - 0.06) / 0.3, 0, 1))
-        paint(isB & (q[:, 2] > 0.05), CREAM, _ss(0.01, -0.01, np.abs(q[:, 0]) - width))
-        # 前足の先・後ろ足
-        paint((mat == ARM), CREAM, _ss(0.17, 0.14, q[:, 1]))
+        standing = self.c.pose == "stand"
+        if standing:
+            # 立ち姿：胸〜お腹のクリーム色の楕円
+            bx, by = q[:, 0] / 0.15, (q[:, 1] - 0.36) / 0.22
+            paint(isB & (q[:, 2] > 0.05), CREAM, _ss(1.0, 0.9, np.sqrt(bx * bx + by * by)))
+        else:
+            # おすわり：お腹のV字
+            width = 0.13 * (1 - np.clip((q[:, 1] - 0.06) / 0.3, 0, 1))
+            paint(isB & (q[:, 2] > 0.05), CREAM, _ss(0.01, -0.01, np.abs(q[:, 0]) - width))
+        # 手先（グーの手）・足先はクリーム色
+        for a in self.L["arms"]:
+            hand = _len(q - np.array(a[1], F))
+            paint(mat == ARM, CREAM, _ss(0.1, 0.085, hand))
         isF = mat == FOOT
         paint(isF, CREAM)
-        fq = mirror(q) - np.array(FOOT_C, F)
-        sole = isF & (nl[:, 2] > 0.45)
+        fc = np.array(self.L["feet"][0][0], F) * np.array((0, 1, 1), F)
+        fc[0] = abs(self.L["feet"][0][0][0])
+        fq = mirror(q) - fc
+        sole = isF & (nl[:, 2] > 0.45) & (not standing)
         pad = ((fq[:, 0] / 0.04) ** 2 + ((fq[:, 1] + 0.01) / 0.03) ** 2) < 1
         for tx in (-0.04, 0.0, 0.04):
             pad |= ((fq[:, 0] - tx) ** 2 + (fq[:, 1] - 0.035) ** 2) < 0.016 ** 2
