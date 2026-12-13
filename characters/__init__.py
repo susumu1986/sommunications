@@ -2,13 +2,13 @@
 from .renren import Renren
 from .aiai import Aiai
 from .lala import Lala
-from .penguin import Penguin
+from .kokoron import Kokoron
 
 REGISTRY = {
     "renren": Renren,   # 柴犬れんれんくん（characters/RENREN.md）
     "aiai": Aiai,       # 白うさぎ あいあいちゃん（characters/AIAI.md）
     "lala": Lala,       # 小悪魔うさぎ ララちゃん（characters/LALA.md）
-    "penguin": Penguin,  # ペンギン（characters/PENGUIN.md）※名前は未定
+    "kokoron": Kokoron,  # 癒しペンギン こころんくん（characters/KOKORON.md）
 }
 
 

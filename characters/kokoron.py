@@ -1,6 +1,6 @@
-"""ペンギンのキャラクターの3Dモデル（すべて数式で定義）。
+"""癒しペンギン「こころんくん」の3Dモデル（すべて数式で定義）。
 
-デザインの決まりごとは characters/PENGUIN.md にまとめています。
+デザインの決まりごとは characters/KOKORON.md にまとめています。
 れんれんくん（Renren）の座標変換・頭の回転の仕組みを土台にしています。
 まんまるの卵形ボディ・頭と体はほぼ一体。pose は "stand" のみ（walk_phase でよちよち歩き）。
 小物 props: "mug"（ココアのマグ）, "snorkel"（シュノーケルゴーグル）
@@ -49,7 +49,9 @@ def layout(c):
     return L
 
 
-class Penguin(Renren):
+class Kokoron(Renren):
+    """1フレーム分のこころんくん。"""
+
     mats = FUR_MATS + (EYE, NOSE, MUG, GOGGLE, TUBE)
     outline_mats = mats
 

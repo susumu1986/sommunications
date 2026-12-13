@@ -1,12 +1,13 @@
-# Penguin (name not decided yet) — character design notes
+# Comforting penguin "Kokoron-kun" — character design notes
 
-Design rules for drawing the penguin in 3D. Implementation: `characters/penguin.py`
-Model sheet: `python make_video.py sheet --character penguin`
-※ Once we have a name, rename `kind="penguin"` and the files to match.
+Design rules for drawing Kokoron-kun in 3D. Implementation: `characters/kokoron.py`
+Model sheet: `python make_video.py sheet --character kokoron`
 
 ## Basic info
-- Call it from the app with: `Character(kind="penguin")`, or the shortcut `scene.penguin(...)`
-- Personality (from the illustrations): laid-back and relaxed. Likes hot cocoa, naps and the sea.
+- Name: **Kokoron-kun** (癒しペンギンのこころんくん, a comforting penguin)
+- Call him from the app with: `Character(kind="kokoron")`, or the shortcut `scene.kokoron(...)` (**calm closed eyes `expression="sleepy"` by default**)
+- Personality: **the comforting one**. Laid-back and relaxed; just being around him calms everyone down. Likes hot cocoa, naps and the sea.
+- Direction: keep his movements slow and gentle (small sways, deep breaths, slow blinks).
 - Proportions: **a very round egg-shaped body; the head and body are almost one piece** (hardly any neck). Shorter than the other characters.
 - Pose: standing only. `walk_phase` makes it waddle; adding `head_tilt` makes the waddle feel more natural.
 
@@ -24,7 +25,7 @@ Model sheet: `python make_video.py sheet --character penguin`
 | Parameter | Meaning |
 |---|---|
 | `expression="normal"` | small round eyes |
-| `expression="sleepy"` | **calm, curved closed eyes** (like sipping cocoa or sleeping) — the most penguin-like look |
+| `expression="sleepy"` | **calm, curved closed eyes** (default; like sipping cocoa or sleeping) — Kokoron-kun's signature look |
 | `expression="happy"` | happy closed eyes "∩∩" |
 | `blink`, `head_tilt`, `look_up`, `bob`, `squash`, `yaw` | same as the other characters |
 | `arm_raise` | 1 = **brings both flippers to the front** (to hold the mug, etc.) |
@@ -37,7 +38,7 @@ Model sheet: `python make_video.py sheet --character penguin`
 - Sipping cocoa on a cushion, surrounded by hearts
 - Asleep in a futon with a stuffed polar bear (moon and "Zzz")
 - Snorkelling in the sea holding a starfish (corals and bubbles)
-- In the third illustration it has a devil tail (maybe dressed up in Lala-chan's style?)
+- In the third illustration it has a devil tail (maybe dressed up in Lala-chan's style? Ask the user before adding it)
 
 ## Watch out
 - If the face white ends at the head/body boundary, a straight dark line appears under the chin.
