@@ -49,6 +49,8 @@ class Character:
     arm_raise: float = 0.0   # 腕を上げる（0=下ろす, 1=胸の前でグー）
     mouth_open: float = 0.0  # 口を開ける（0〜1。あいあいちゃんのセリフ用）
     props: tuple = ()        # 小物（ララちゃん: "witch_hat"）
+    hold: tuple = None       # 手をつなぐ：(side, x, y, z) 片腕の手先をこの位置（キャラのローカル座標）へ。hold_hands() で計算
+    blush: float = 0.0       # 照れ（0〜1）：ほっぺが濃く大きくなり、1に近いと「///」の線
 
 
 @dataclass
@@ -69,6 +71,7 @@ class Look:
     snowy: bool = True           # 木に雪を積もらせる
     outline: bool = False        # キャラにイラスト風の輪郭線
     toon: float = 0.0            # キャラの陰影をやわらかく（0〜1）
+    park: bool = False           # 公園：丸い木・小道・街灯・ベンチ
 
 
 @dataclass
@@ -472,10 +475,189 @@ BENTO_SHOTS = [
 ]
 
 
+# ---------------------------------------------------------------- 夕方の公園デート（れんれんくん × あいあいちゃん）
+
+EVENING = Look(sun_dir=(-0.45, 0.2, -0.87), sun_col=(1.0, 0.64, 0.36),
+               sky_top=(0.34, 0.40, 0.80), sky_horizon=(1.0, 0.60, 0.32),
+               fog_col=(1.0, 0.70, 0.46), fog_density=0.006, snow_amount=350,
+               particle_col=(1.0, 0.86, 0.55), ground_col=(0.44, 0.62, 0.26), ground_amp=0.0,
+               flowers=False, tree_col=(0.32, 0.52, 0.22), snowy=False, outline=True, toon=0.6,
+               park=True)
+
+
+def key(t, pts):
+    """時間 t の値。pts = [(秒, 値), ...] の間をなめらかにつなぐ（表情の切り替え用）。"""
+    if t <= pts[0][0]:
+        return pts[0][1]
+    for (t0, v0), (t1, v1) in zip(pts, pts[1:]):
+        if t < t1:
+            return lerp(v0, v1, smooth((t - t0) / max(t1 - t0, 1e-6)))
+    return pts[-1][1]
+
+
+def step(t, pts):
+    """時間 t の値（パッと切り替わる。目の形など）。"""
+    v = pts[0][1]
+    for t0, v0 in pts:
+        if t >= t0:
+            v = v0
+    return v
+
+
+def hold_hands(a, b, y=0.36, dz=0.0):
+    """2人の手先を、2人の真ん中で合わせる（手をつなぐ）。"""
+    mx, mz = (a.x + b.x) / 2, (a.z + b.z) / 2 + dz
+    for c in (a, b):
+        S = c.radius / 0.5
+        f = (math.sin(c.yaw), math.cos(c.yaw))
+        r = (f[1], -f[0])
+        dx, dz_ = mx - c.x, mz - c.z
+        lx = (dx * r[0] + dz_ * r[1]) / S
+        lz = (dx * f[0] + dz_ * f[1]) / S
+        ly = (y - c.bob) / S / c.squash
+        c.hold = (1 if lx > 0 else -1, lx, ly, lz)
+    return [a, b]
+
+
+WALK_V = 0.42     # 2人の歩く速さ（m/秒）。小道を +z 方向（カメラのほう）へ歩く
+GAP = 0.36        # 小道の中心から2人までの距離
+
+
+def couple(t, z0, rr=None, aa=None):
+    """手をつないで歩く2人。rr / aa で表情などを上書き。"""
+    z = z0 + WALK_V * t
+    w = biped_walk(t, hz=1.5)
+    w2 = biped_walk(t + 0.04, hz=1.5)
+    r = renren(x=-GAP, z=z, yaw=0.12, blink=_blink(t, 3.3), tail_wag=0.5 + 0.5 * math.sin(t * 7), **w)
+    a = aiai(x=GAP, z=z, yaw=-0.12, blink=_blink(t, 2.9, 1.3), tail_wag=0.3, **w2)
+    for c, kw in ((r, rr or {}), (a, aa or {})):
+        for k, v in kw.items():
+            setattr(c, k, v)
+    return hold_hands(r, a, dz=0.03 * math.sin(t * 1.5 * math.pi))
+
+
+def _d1_cam(u):
+    t = u * 83 / FPS
+    zc = -2.0 + WALK_V * t
+    return Camera(pos=(0.8 - 0.3 * smooth(u), 1.05, zc + 5.2 - 0.8 * smooth(u)), target=(0, 0.95, zc - 1.0), fov=36)
+
+
+def _d1_char(u):
+    t = u * 83 / FPS
+    return couple(t, -2.0,
+                  rr=dict(expression="happy", yaw=0.3),
+                  aa=dict(expression=step(t, [(0, "normal"), (1.8, "happy")]), yaw=-0.35))
+
+
+def _d2_cam(u):
+    t = u * 119 / FPS
+    zc = -0.6 + WALK_V * t
+    return Camera(pos=(0.15, 0.88, zc + 2.7), target=(0, 0.66, zc), fov=33)
+
+
+def _d2_char(u):
+    t = u * 119 / FPS
+    # あいあい：話す間はにっこり、その後れんれんくんを見つめる
+    # れんれん：明るく元気に返事 → 言ってから「あっ…」と気づいて赤くなる
+    return couple(t, -0.6,
+                  rr=dict(expression=step(t, [(0, "normal"), (2.4, "happy"), (4.35, "normal")]),
+                          blush=key(t, [(4.2, 0.0), (4.9, 0.75)]),
+                          yaw=key(t, [(0, 0.15), (2.4, 0.45), (4.3, 0.1)]),
+                          head_tilt=key(t, [(4.2, 0.0), (4.6, -0.12)]),
+                          tail_wag=0.5 + 0.5 * math.sin(t * (7 if t < 2.4 else 13))),
+                  aa=dict(expression=step(t, [(0, "happy"), (2.3, "normal")]),
+                          yaw=key(t, [(0, -0.15), (2.3, -0.45)]),
+                          head_tilt=key(t, [(2.3, 0.0), (3.0, 0.14)]),
+                          blush=key(t, [(3.6, 0.0), (4.8, 0.35)])))
+
+
+def _d3_cam(u):
+    t = u * 71 / FPS
+    zc = 1.5 + WALK_V * t
+    return Camera(pos=(-0.5, 0.88, zc + 2.05), target=(-0.2, 0.74, zc), fov=30)
+
+
+def _d3_char(u):
+    t = u * 71 / FPS
+    # 心の声：「キザすぎた…!?」と真っ赤。うつむいて、しっぽはぶんぶん
+    return couple(t, 1.5,
+                  rr=dict(expression="normal", blush=key(t, [(0, 0.8), (0.5, 1.0)]),
+                          look_up=key(t, [(0, 0.0), (0.4, -0.35)]), yaw=0.05,
+                          head_tilt=-0.1 + 0.05 * math.sin(t * 9), tail_wag=math.sin(t * 16),
+                          arm_raise=key(t, [(0.3, 0.0), (0.8, 0.7)])),
+                  aa=dict(expression="normal", yaw=-0.4, head_tilt=0.12, blush=0.4))
+
+
+def _d4_cam(u):
+    t = u * 95 / FPS
+    zc = 2.8 + WALK_V * t
+    return Camera(pos=(0.5, 0.92, zc + 2.05), target=(0.2, 0.8, zc), fov=30)
+
+
+def _d4_char(u):
+    t = u * 95 / FPS
+    # あいあい：照れてうつむく → 小さな声で本音 → 顔を上げて、とびきりの笑顔
+    return couple(t, 2.8,
+                  rr=dict(expression="normal", blush=0.8, yaw=0.35, look_up=-0.1),
+                  aa=dict(expression=step(t, [(0, "normal"), (2.5, "happy")]),
+                          blush=key(t, [(0, 0.3), (0.8, 0.9), (3.0, 0.7)]),
+                          look_up=key(t, [(0, 0.0), (0.5, -0.4), (2.2, -0.35), (2.7, 0.15)]),
+                          yaw=key(t, [(0, -0.2), (2.2, -0.2), (2.7, -0.5)]),
+                          head_tilt=key(t, [(2.2, 0.0), (2.8, 0.18)]),
+                          tail_wag=0.3 + 0.5 * (t > 2.6) * math.sin(t * 8)))
+
+
+def _d5_cam(u):
+    t = u * 107 / FPS
+    zc = 4.4 + WALK_V * t
+    e = smooth(u)
+    return Camera(pos=(lerp(0.8, 1.0, e), lerp(0.9, 1.3, e), zc + lerp(2.6, 4.8, e)),
+                  target=(0, lerp(0.66, 0.9, e), zc - lerp(0.0, 0.8, e)), fov=34)
+
+
+def _d5_char(u):
+    t = u * 107 / FPS
+    # れんれん：頼れるところを見せたくて「任せて！」とガッツポーズ（空いてる手でグー）
+    # あいあい：うれしくて、にっこり
+    return couple(t, 4.4,
+                  rr=dict(expression=step(t, [(0, "normal"), (0.9, "happy"), (2.4, "normal"), (3.4, "happy")]),
+                          blush=key(t, [(0, 0.6), (2.2, 0.3), (3.3, 0.6)]),
+                          arm_raise=key(t, [(0.6, 0.0), (1.0, 1.0), (2.2, 1.0), (2.6, 0.0)]),
+                          yaw=key(t, [(0, 0.2), (2.4, 0.45)]),
+                          bob=0.04 * max(0.0, math.sin((t - 0.9) * 9)) * (0.9 < t < 1.6)),
+                  aa=dict(expression=step(t, [(0, "normal"), (2.4, "happy")]),
+                          blush=0.5, yaw=key(t, [(0, -0.35), (2.4, -0.5)]),
+                          head_tilt=key(t, [(2.4, 0.0), (2.9, 0.16)])))
+
+
+DATE_SHOTS = [
+    Shot("1_sunset", 84, _d1_cam, _d1_char, EVENING, walking=True, lines=[
+        Line(None, "ゆうやけの こうえん", 0.2, 2.4, style="subtitle"),
+    ]),
+    Shot("2_talk", 120, _d2_cam, _d2_char, EVENING, walking=True, lines=[
+        Line("aiai", "ゆうやけ、きれいだね！", 0.3, 2.4),
+        Line("renren", "うん！ あいあいちゃんと いっしょだと、もっと きれいに 見えるよ！", 2.4, 5.0),
+    ]),
+    Shot("3_renren", 72, _d3_cam, _d3_char, EVENING, walking=True, lines=[
+        Line("renren", "（い、いまの… キザすぎた…！？）", 0.25, 2.9, style="think"),
+    ]),
+    Shot("4_aiai", 96, _d4_cam, _d4_char, EVENING, walking=True, lines=[
+        Line("aiai", "…うれしい。わたしも、れんれんくんと いっしょが いちばん", 0.4, 2.6),
+        Line("aiai", "", 2.7, 4.0, style="hearts"),
+    ]),
+    Shot("5_promise", 108, _d5_cam, _d5_char, EVENING, walking=True, lines=[
+        Line("renren", "こ、こんどは ぼくが おべんとう つくるね！ まかせて！", 0.2, 2.5),
+        Line("aiai", "ふふっ、たのしみに してるね♡", 2.5, 4.5),
+        Line("renren", "", 3.3, 4.5, style="hearts"),
+        Line("aiai", "", 3.5, 4.5, style="hearts"),
+    ]),
+]
+
+
 SCENES = {"snow": SNOW_SHOTS, "renren": RENREN_SHOTS, "renren_sheet": RENREN_SHEET,
           "aiai_sheet": AIAI_SHEET, "lala_sheet": LALA_SHEET,
           "kokoron_sheet": KOKORON_SHEET, "cast_sheet": CAST_SHEET,
-          "bento": BENTO_SHOTS}
+          "bento": BENTO_SHOTS, "date": DATE_SHOTS}
 
 
 def use(name):

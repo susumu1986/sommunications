@@ -13,6 +13,7 @@ F = np.float32
 
 # マテリアルID
 GROUND, BODY, EYE, SCARF, TREE, TRUNK, CHEEK = 1, 2, 3, 4, 5, 6, 7
+LAMP_POST, LAMP_GLOW, BENCH = 8, 9, 10
 ALBEDO = {
     GROUND: (0.92, 0.94, 0.98),
     BODY: (0.97, 0.93, 0.86),
@@ -21,6 +22,9 @@ ALBEDO = {
     TREE: (0.09, 0.24, 0.17),
     TRUNK: (0.25, 0.16, 0.1),
     CHEEK: (0.98, 0.55, 0.55),
+    LAMP_POST: (0.16, 0.17, 0.2),
+    LAMP_GLOW: (1.0, 0.9, 0.7),
+    BENCH: (0.55, 0.33, 0.18),
 }
 
 
@@ -81,6 +85,70 @@ def sd_trees(p):
                                    np.abs(p[:, 2] - (iz + 0.5) * cell)) + 0.6
     leaves = np.minimum(leaves, np.maximum(edge, 0.25))
     return leaves, trunk
+
+
+def sd_box(px, py, pz, b):
+    qx, qy, qz = np.abs(px) - b[0], np.abs(py) - b[1], np.abs(pz) - b[2]
+    out = np.sqrt(np.maximum(qx, 0) ** 2 + np.maximum(qy, 0) ** 2 + np.maximum(qz, 0) ** 2)
+    return out + np.minimum(np.maximum(qx, np.maximum(qy, qz)), 0)
+
+
+PATH_W = 0.95   # 公園の小道の半幅
+
+
+def sd_park_trees(p):
+    """公園の木：こんもり丸い葉っぱ＋幹。小道のまわりは空ける。"""
+    cell = 4.5
+    ix = np.floor(p[:, 0] / cell)
+    iz = np.floor(p[:, 2] / cell)
+    cx = (ix + 0.5) * cell + (hash2(ix, iz, 1) - 0.5) * 1.6
+    cz = (iz + 0.5) * cell + (hash2(ix, iz, 2) - 0.5) * 1.6
+    lx, lz = p[:, 0] - cx, p[:, 2] - cz
+    y = p[:, 1]
+    size = 0.85 + 0.5 * hash2(ix, iz, 3)
+    crown = np.sqrt(lx * lx + (y - 2.3 * size) ** 2 * 1.25 + lz * lz) - 1.25 * size
+    c2 = np.sqrt((lx - 0.55 * size) ** 2 + (y - 1.85 * size) ** 2 + (lz + 0.3 * size) ** 2) - 0.85 * size
+    c3 = np.sqrt((lx + 0.5 * size) ** 2 + (y - 1.95 * size) ** 2 + (lz - 0.35 * size) ** 2) - 0.8 * size
+    leaves = np.minimum(np.minimum(crown, c2), c3)
+    trunk = np.maximum(np.sqrt(lx * lx + lz * lz) - 0.15 * size, y - 1.6 * size)
+    empty = (np.abs(cx) < 3.0) | (hash2(ix, iz, 4) < 0.2)
+    leaves = np.where(empty, 1e3, leaves)
+    trunk = np.where(empty, 1e3, trunk)
+    edge = 0.5 * cell - np.maximum(np.abs(p[:, 0] - (ix + 0.5) * cell),
+                                   np.abs(p[:, 2] - (iz + 0.5) * cell)) + 0.6
+    leaves = np.minimum(leaves, np.maximum(edge, 0.25))
+    return leaves, trunk
+
+
+def sd_park_props(p):
+    """小道沿いの街灯とベンチ。(街灯の柱, 灯り, ベンチ)"""
+    x, y, z = p[:, 0], p[:, 1], p[:, 2]
+    # 街灯：小道の両側、7mおき（左右で半周期ずらす）
+    side = np.sign(x) + (x == 0)
+    lz = z - 3.5 * (side < 0) - 7.0 * np.round((z - 3.5 * (side < 0)) / 7.0)
+    lx = np.abs(x) - 2.1
+    post = np.maximum(np.sqrt(lx * lx + lz * lz) - 0.045, np.abs(y - 1.2) - 1.2)
+    post = np.minimum(post, np.maximum(np.sqrt(lx * lx + lz * lz) - 0.09, np.abs(y - 0.12) - 0.12))
+    cap = sd_box(lx, y - 2.62, lz, (0.13, 0.025, 0.13)) - 0.01
+    post = np.minimum(post, cap)
+    glow = np.sqrt(lx * lx + ((y - 2.48) * 1.15) ** 2 + lz * lz) - 0.13
+    # ベンチ：右側、14mおき。小道のほうを向く
+    bz = z - 2.0 - 14.0 * np.round((z - 2.0) / 14.0)
+    bx = x - 2.4
+    seat = sd_box(bx, y - 0.42, bz, (0.2, 0.03, 0.62)) - 0.01
+    back = sd_box(bx - 0.19, y - 0.68, bz, (0.025, 0.14, 0.62)) - 0.01
+    legs = sd_box(bx, y - 0.2, np.abs(bz) - 0.52, (0.17, 0.2, 0.03))
+    bench = np.minimum(np.minimum(seat, back), legs)
+    return post, glow, bench
+
+
+def paint_path(p, alb):
+    """公園の小道（土の色）"""
+    edge = PATH_W + 0.06 * np.sin(p[:, 2] * 1.3) + 0.04 * np.sin(p[:, 2] * 3.7)
+    k = np.clip((edge - np.abs(p[:, 0])) / 0.12, 0, 1)[:, None]
+    grain = 0.92 + 0.08 * np.sin(p[:, 0] * 23.0) * np.sin(p[:, 2] * 19.0)
+    path = np.array((0.80, 0.66, 0.48), F) * grain[:, None]
+    alb[:] = alb * (1 - k) + path * k
 
 
 # ---------------------------------------------------------------- キャラクター
@@ -163,6 +231,7 @@ class World:
     def __init__(self, ch: Character, look: Look):
         GROUND_AMP[0] = look.ground_amp
         self.trees = look.trees
+        self.park = look.park
         # 1人でも複数人（リスト）でもOK
         chars = ch if isinstance(ch, (list, tuple)) else [ch]
         self.chars = [CharGeo(c) if c.kind == "mochi" else make_character(c, ground_height)
@@ -200,11 +269,16 @@ class World:
         d = g
         mat = np.full(len(p), GROUND)
         if self.trees:
-            leaves, trunk = sd_trees(p)
+            leaves, trunk = sd_park_trees(p) if self.park else sd_trees(p)
             mat = np.where(leaves < d, TREE, mat)
             d = np.minimum(d, leaves)
             mat = np.where(trunk < d, TRUNK, mat)
             d = np.minimum(d, trunk)
+        if self.park:
+            post, glow, bench = sd_park_props(p)
+            for dd, mm in ((post, LAMP_POST), (glow, LAMP_GLOW), (bench, BENCH)):
+                mat = np.where(dd < d, mm, mat)
+                d = np.minimum(d, dd)
         for c in self.chars:
             # 遠くの点はバウンディング球の距離で済ませる（高速化）
             cd, cm = self.char_sdf(c, p)
@@ -418,6 +492,14 @@ def render_frame(shot, u, time_s, w, h, max_steps=110):
             sub = alb[gsel]
             paint_flowers(p[gsel], sub)
             alb[gsel] = sub
+        if look.park:
+            gsel = mat == GROUND
+            sub = alb[gsel]
+            paint_path(p[gsel], sub)
+            alb[gsel] = sub
+            # 葉っぱのムラ
+            tsel = mat == TREE
+            alb[tsel] *= (0.85 + 0.15 * np.sin(p[tsel, 0] * 7.0) * np.sin(p[tsel, 1] * 6.0 + p[tsel, 2] * 5.0))[:, None]
         is_char = np.zeros(len(hi), bool)
         if world.chars:
             is_char = np.isin(mat, world.char_mats)
@@ -443,6 +525,8 @@ def render_frame(shot, u, time_s, w, h, max_steps=110):
             tl = (soft * flat)
             light = np.where(is_char[:, None], light * (1 - look.toon) + tl * look.toon, light)
         c = alb * light
+        # 街灯の灯りは自分で光る
+        c[mat == LAMP_GLOW] = np.array((2.2, 1.6, 0.85), F)
         # 目はツヤ（ハイライト）
         refl = rd[hi] - 2 * (rd[hi] * n).sum(-1, keepdims=True) * n
         spec = np.clip(refl @ sun, 0, 1) ** 60

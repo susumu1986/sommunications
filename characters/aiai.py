@@ -7,7 +7,7 @@ pose="stand"（二足で立つ・歩く。既定）/ pose="sit"（おすわり�
 import math
 import numpy as np
 
-from .renren import (Renren, half_lid, ellipsoid, smin, round_cone, mirror, _len, _ss, _lerp3,
+from .renren import (Renren, half_lid, blush_marks, ellipsoid, smin, round_cone, mirror, _len, _ss, _lerp3,
                      HEAD, EAR, BODY, ARM, LEG, FOOT, TAIL, EYE, NOSE, F)
 
 # ---- カラーパレット（4コマ漫画から採色）
@@ -61,7 +61,10 @@ def layout(c):
             down = (s * 0.23, 0.30, 0.05 + swing)
             # arm_raise=1：片手を前に差し出す（「あのね」と声をかける・飴を渡す）
             reach = (s * 0.2, 0.42, 0.28) if s < 0 else (s * 0.13, 0.5, 0.17)
-            L["arms"].append(((s * 0.16, 0.49, 0.02), _lerp3(down, reach, c.arm_raise), 0.058, 0.056))
+            end = _lerp3(down, reach, c.arm_raise)
+            if c.hold and s == c.hold[0]:
+                end = tuple(c.hold[1:])   # 手をつなぐ
+            L["arms"].append(((s * 0.16, 0.49, 0.02), end, 0.058, 0.056))
         L["tail"] = (0.03 * w, 0.26, -0.2)
     return L
 
@@ -174,6 +177,7 @@ class Aiai(Renren):
         # ほっぺ
         cx, cy = (ax - self.BLUSH_C[0]) / 0.06, (h[:, 1] - self.BLUSH_C[1]) / 0.045
         paint(isH & (h[:, 2] > 0.05), self.BLUSH, 0.85 * _ss(1.0, 0.55, np.sqrt(cx * cx + cy * cy)))
+        blush_marks(paint, isH & (h[:, 2] > 0.05), h, ax, self.BLUSH_C, (0.06, 0.045), self.c.blush)
         # 口
         mf = isH & (h[:, 2] > 0.17)
         mo = max(self.c.mouth_open, 1.0 if self.c.expression == "talk" else 0.0)

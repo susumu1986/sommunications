@@ -48,6 +48,29 @@ def _lerp3(a, b, t):
     return tuple(x + (y - x) * t for x, y in zip(a, b))
 
 
+BLUSH_DEEP = np.array((0.95, 0.40, 0.42), F)
+BLUSH_LINE = np.array((0.86, 0.30, 0.32), F)
+
+
+def blush_marks(paint, mask, h, ax, center, size, amount):
+    """照れ：ほっぺを濃く大きく塗り、amount が大きいと「///」の斜線を足す。"""
+    if amount <= 0.01:
+        return
+    cx0, cy0 = center
+    sx, sy = size
+    k = 1 + 0.45 * amount
+    cx, cy = (ax - cx0) / (sx * k), (h[:, 1] - cy0) / (sy * k)
+    paint(mask, BLUSH_DEEP, min(amount, 1.0) * 0.85 * _ss(1.0, 0.45, np.sqrt(cx * cx + cy * cy)))
+    if amount > 0.45:
+        a = min((amount - 0.45) / 0.3, 1.0)
+        for off in (-0.022, 0.0, 0.022):
+            u = ax - cx0 - off
+            v = h[:, 1] - cy0
+            across = np.abs(u * 0.87 - v * 0.5)   # 斜め線（外側が上）
+            along = np.abs(u * 0.5 + v * 0.87)
+            paint(mask & (across < 0.0042) & (along < 0.018), BLUSH_LINE, a)
+
+
 def layout(c):
     """姿勢ごとの体のパーツ配置。左右(side=+1/-1)で別々に計算する（歩行で左右が違うため）。"""
     L = {"arms": [], "legs": [], "feet": []}
@@ -64,7 +87,10 @@ def layout(c):
             L["feet"].append(((s * 0.11, 0.045 + lift, 0.045 + step), FOOT_R["stand"]))
             down = (s * 0.27, 0.30, 0.05 + swing)
             fist = (s * 0.12, 0.58, 0.21)  # 胸の前でぐっと握る（「よし、いける！」）
-            L["arms"].append(((s * 0.19, 0.50, 0.02), _lerp3(down, fist, c.arm_raise), 0.07, 0.068))
+            end = _lerp3(down, fist, c.arm_raise)
+            if c.hold and s == c.hold[0]:
+                end = tuple(c.hold[1:])   # 手をつなぐ：手先を相手との真ん中へ
+            L["arms"].append(((s * 0.19, 0.50, 0.02), end, 0.07, 0.068))
         L["tail"] = (0.10 + 0.05 * w, 0.33 + 0.02 * abs(w), -0.2)
     else:
         L["head_off"] = 0.0
@@ -278,6 +304,7 @@ class Renren:
         # ほっぺの赤み
         cx, cy = (ax - BLUSH_C[0]) / 0.07, (h[:, 1] - BLUSH_C[1]) / 0.055
         paint(isH & (h[:, 2] > 0.08), BLUSH, 0.9 * _ss(1.0, 0.6, np.sqrt(cx * cx + cy * cy)))
+        blush_marks(paint, isH & (h[:, 2] > 0.08), h, ax, BLUSH_C, (0.07, 0.055), self.c.blush)
         # 口「ω」と鼻すじの線
         mf = isH & (h[:, 2] > 0.2)
         line = (np.abs(h[:, 0]) < 0.0065) & (h[:, 1] < 0.605) & (h[:, 1] > 0.575)

@@ -12,6 +12,7 @@ style:
   bubble   … 話しているキャラから出る吹き出し（既定）
   think    … もくもくの「心の声」吹き出し（口は動かない）
   subtitle … 画面下の字幕
+  hearts   … 話し手のまわりにハートがふわふわ（文字はいらない）
   both     … 吹き出し＋字幕
 話し手が画面外にいるときは、自動で字幕に切り替わる。
 """
@@ -245,6 +246,45 @@ def draw_bubble(img, text, anchor, head_r, t_in, t_out, style, others):
     return (x0, y0, x1, y1)
 
 
+def heart_poly(cx, cy, size, n=40):
+    pts = []
+    for i in range(n):
+        a = i / n * 2 * math.pi
+        x = 16 * math.sin(a) ** 3
+        y = 13 * math.cos(a) - 5 * math.cos(2 * a) - 2 * math.cos(3 * a) - math.cos(4 * a)
+        pts.append((cx + x * size / 32, cy - y * size / 32))
+    return pts
+
+
+def draw_hearts(img, anchor, head_r, t_in, t_out, seed=0):
+    """話し手の頭のまわりから、ハートがふわふわ浮かぶ。"""
+    W, H = img.size
+    k = min(t_in / 0.2, 1.0) * min(max(t_out / 0.4, 0.0), 1.0)
+    if k <= 0:
+        return
+    layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    ax, ay = anchor
+    lw = max(2, int(H / 360))
+    rng = np.random.default_rng(seed)
+    for i in range(5):
+        delay = i * 0.28
+        tt = t_in - delay
+        if tt <= 0:
+            continue
+        life = (tt % 1.6) / 1.6
+        side = rng.choice((-1, 1)) * (0.9 + 0.6 * rng.random())
+        x = ax + side * head_r * (1.0 + 0.3 * math.sin(tt * 3 + i))
+        y = ay - head_r * (0.4 + 1.6 * life)
+        size = head_r * (0.38 + 0.18 * rng.random()) * min(1.0, life * 5)
+        alpha = int(255 * k * min(1.0, (1 - life) * 2.5))
+        pts = heart_poly(x, y, size * 1.15)
+        d.polygon(pts, fill=(255, 255, 255, alpha))
+        d.polygon(heart_poly(x, y, size), fill=(240, 90, 120, alpha))
+        d.ellipse((x - size * 0.28, y - size * 0.26, x - size * 0.12, y - size * 0.1), fill=(255, 220, 228, alpha))
+    img.alpha_composite(layer)
+
+
 def draw_subtitle(img, speaker, text, t_in, t_out, row):
     W, H = img.size
     k = min(t_in / 0.15, 1.0) * min(max(t_out / 0.15, 0.0), 1.0)
@@ -291,6 +331,10 @@ def compose(img, shot, u, t_local):
         t_in, t_out = t_local - ln.start, ln.end - t_local
         style = ln.style
         head = heads.get(ln.speaker) if ln.speaker else None
+        if style == "hearts":
+            if head is not None:
+                draw_hearts(out, head[0], head[1], t_in, t_out, seed=sum(map(ord, ln.speaker)))
+            continue
         if style in ("bubble", "think", "both") and head is None:
             style = "subtitle"   # 話し手が画面外 → 字幕にする
         if style in ("bubble", "think", "both"):
@@ -307,7 +351,7 @@ def compose(img, shot, u, t_local):
 def mouth_for(shot, t_local, kind):
     """口パク：その時間に kind が声に出して話していれば口の開き具合（0〜1）、なければ None。"""
     for ln in active_lines(shot, t_local):
-        if ln.speaker == kind and ln.style != "think":
+        if ln.speaker == kind and ln.style not in ("think", "hearts"):
             k = t_local - ln.start
             talking = k < len(ln.text) / 14 + 0.15   # 文字が出ている間だけ話す
             if not talking:
