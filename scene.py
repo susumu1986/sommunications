@@ -733,10 +733,32 @@ CURRENT = "snow"
 def use(name):
     """使うシーンを切り替える。"""
     global SHOTS, CURRENT
+    if name.endswith("_voice") and name[:-6] in SCENES:   # 声つき版：声の長さに合わせてカットを伸ばす
+        SHOTS = fit_to_voice(SCENES[name[:-6]])
+        CURRENT = name
+        return
     if name not in SCENES:
         raise SystemExit(f"シーン '{name}' はありません（{', '.join(SCENES)}）")
     SHOTS = SCENES[name]
     CURRENT = name
+
+
+def fit_to_voice(shots, pad=0.35):
+    """声（VOICEVOX）の長さに合わせて、カットごとに時間を伸ばした版を返す。
+    動き・表情・セリフの位置関係は保ったまま、カット全体をゆっくりにする。"""
+    import dataclasses
+    import voice
+    out = []
+    for s in shots:
+        f = 1.0
+        for ln in s.lines:
+            if ln.speaker in voice.VOICES and ln.text and ln.style != "hearts":
+                x, _ = voice.synth(ln.speaker, ln.text, ln.style == "think")
+                f = max(f, (len(x) / voice.SR + pad) / max(ln.end - ln.start, 0.1))
+        lines = [dataclasses.replace(ln, start=ln.start * f, end=ln.end * f) for ln in s.lines]
+        sfx = [(t * f, *rest) for t, *rest in s.sfx]
+        out.append(dataclasses.replace(s, frames=int(round(s.frames * f)), lines=lines, sfx=sfx))
+    return out
 
 
 def total_frames():

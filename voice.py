@@ -20,7 +20,7 @@ from scipy import signal
 from scipy.io import wavfile
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-CORE = os.environ.get("VOICEVOX_CORE_DIR", os.path.expanduser("~/voicevox/core"))
+CORE = os.environ.get("VOICEVOX_CORE_DIR", os.path.join(os.path.dirname(ROOT), "voicevox", "core"))
 CACHE = os.path.join(ROOT, "output", "voice_cache")
 SR = 44100
 ENV_FPS = 100   # 口パク用の音量の時間分解能（1秒あたり）
@@ -153,6 +153,17 @@ def prepare(shots):
     return sorted(used)
 
 
+def fits(shots):
+    """すべてのセリフの声が表示時間に収まるか（収まらない作品は *_voice 版で作る）"""
+    for s in shots:
+        for ln in s.lines:
+            if ln.speaker in VOICES and ln.text and ln.style != "hearts":
+                x, _ = synth(ln.speaker, ln.text, ln.style == "think")
+                if len(x) / SR > (ln.end - ln.start) + 0.3:
+                    return False
+    return True
+
+
 def envelope_at(kind, text, think, t):
     """口パク：声の大きさ（0〜1）。キャッシュが無ければ None。"""
     base = key(kind, text, think)
@@ -180,7 +191,7 @@ def credits(shots):
 
 def setup():
     """VOICEVOX の音声モデルなどをダウンロードする。利用規約への同意はダウンローダーがその場で確認する。"""
-    d = os.path.expanduser("~/voicevox")
+    d = os.path.dirname(CORE)
     os.makedirs(d, exist_ok=True)
     dl = os.path.join(d, "download")
     if not os.path.exists(dl):

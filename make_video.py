@@ -93,7 +93,7 @@ def compose_frames(src, dst, frames):
     credit = []
     try:   # VOICEVOX の声を使ったら、規約どおりクレジットを入れる（最後の3秒・右下）
         import voice
-        if voice.available():
+        if voice.available() and voice.fits(scene.SHOTS):
             credit = voice.credits(scene.SHOTS)
     except Exception:
         pass
