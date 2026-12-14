@@ -90,9 +90,19 @@ def compose_frames(src, dst, frames):
     """描画済みフレームにセリフ（吹き出し・字幕）を重ねる。3D描画のやり直しは不要。"""
     import overlay
     os.makedirs(dst, exist_ok=True)
+    credit = []
+    try:   # VOICEVOX の声を使ったら、規約どおりクレジットを入れる（最後の3秒・右下）
+        import voice
+        if voice.available():
+            credit = voice.credits(scene.SHOTS)
+    except Exception:
+        pass
+    total = scene.total_frames()
     for i in frames:
         shot, u, start = scene.frame_info(i)
         img = overlay.compose(Image.open(frame_path(src, i)).convert("RGB"), shot, u, (i - start) / scene.FPS)
+        if credit and i >= total - 3 * scene.FPS:
+            img = overlay.draw_credit(img, credit)
         img.save(frame_path(dst, i))
     return dst
 
@@ -155,6 +165,14 @@ def main():
     d = os.path.join(out, f"frames_{args.width}x{args.height}")
     wav = os.path.join(out, "audio.wav")
     mp4 = os.path.join(out, f"movie_{args.width}x{args.height}.mp4")
+    if args.cmd in ("render", "all", "preview"):
+        try:   # 声を先に作っておく（口パクを声に合わせるため）
+            import voice
+            used = voice.prepare(scene.SHOTS)
+            if used:
+                print("→ 声を用意しました:", "、".join(used))
+        except Exception as ex:
+            print("（声はスキップ:", ex, ")")
     if args.cmd in ("render", "all"):
         render_frames(list(range(n)), args.width, args.height, d, args.workers, args.scene)
     if args.cmd in ("audio", "all", "encode"):
