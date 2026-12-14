@@ -48,3 +48,4 @@ Model sheet: `python make_video.py sheet --character kokoron`
 
 ## Watch out
 - Do not make him black or charcoal grey (the early version was wrong). **Navy head + blue-grey body** is correct.
+- **肩を上げない**：羽（フリッパー）の付け根は体の側面の低め・内側（y≈0.42）。頭と体は smin 0.1 でなめらかにつなぎ、たまご形の丸いシルエットにする（ユーザー指定：肩が上がりすぎて見えた版は不可）。
