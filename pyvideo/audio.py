@@ -211,7 +211,9 @@ def build(path, seed=3, music_override=None, music_seed=None):
     voice_track = np.zeros(n)
     try:
         import voice
-        if voice.available():
+        if voice.available() and not voice.fits(scene.SHOTS):
+            print(f"  （声はセリフの表示時間に収まらないので入れません。声つきは --scene {scene.CURRENT}_voice で作れます）")
+        elif voice.available():
             start = 0
             for s in scene.SHOTS:
                 for ln in s.lines:
