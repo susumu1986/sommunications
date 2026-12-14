@@ -103,6 +103,23 @@ def crickets(dur, rng):
     return out
 
 
+def rain_sound(dur, rng):
+    """雨音：さーっという音＋ぽつぽつ落ちる粒"""
+    n = int(dur * SR)
+    out = np.zeros((n, 2))
+    for ch in range(2):
+        noise = rng.standard_normal(n)
+        sos = signal.butter(2, [500 / (SR / 2), 7000 / (SR / 2)], "band", output="sos")
+        hiss = signal.sosfilt(sos, noise) * 0.22
+        drops = np.zeros(n)
+        idx = rng.integers(0, n, int(dur * 60))
+        drops[idx] = rng.uniform(0.3, 1.0, len(idx))
+        sos2 = signal.butter(2, [1500 / (SR / 2), 5000 / (SR / 2)], "band", output="sos")
+        drops = signal.sosfilt(sos2, drops) * 1.2
+        out[:, ch] = hiss + drops
+    return out * 0.8
+
+
 def music_plan(override=None, seed=None):
     """カットごとの曲調 → [(開始秒, 終了秒, 曲調, シード)]"""
     mood, sd = override or scene.SCENE_MUSIC.get(scene.CURRENT, ("snow", 1))
@@ -129,12 +146,38 @@ def build(path, seed=3, music_override=None, music_seed=None):
     look = scene.SHOTS[0].look
     snowy = look.snowy and look.snow_amount > 0 and not look.flowers and not look.park
 
-    # 環境音：雪なら風、草原なら小鳥、夕方の公園なら虫の声
-    if snowy:
-        mix = wind(dur, rng) * 0.6
-    else:
-        mix = wind(dur, rng) * 0.15
-        mix += crickets(dur, rng) if look.park else birds(dur, rng)
+    # 環境音：カットごとに、雪なら風、雨なら雨音、草原なら小鳥、夕方の公園なら虫の声（切り替えはクロスフェード）
+    beds = {}
+
+    def bed(kind):
+        if kind not in beds:
+            beds[kind] = {"wind": lambda: wind(dur, rng) * 0.6,
+                          "rain": lambda: rain_sound(dur, rng),
+                          "evening": lambda: wind(dur, rng) * 0.15 + crickets(dur, rng),
+                          "day": lambda: wind(dur, rng) * 0.15 + birds(dur, rng)}[kind]()
+        return beds[kind]
+
+    mix = np.zeros((n, 2))
+    start = 0
+    xf = int(0.6 * SR)
+    for s in scene.SHOTS:
+        lk = s.look
+        kind = ("rain" if getattr(lk, "rain", 0) > 0 else
+                "wind" if lk.snowy and not lk.flowers and not lk.park else
+                "evening" if lk.park else "day")
+        a0 = max(0, int(start / scene.FPS * SR) - xf // 2)
+        a1 = min(n, int((start + s.frames) / scene.FPS * SR) + xf // 2)
+        if s is scene.SHOTS[-1]:
+            a1 = n
+        env = np.ones(a1 - a0)
+        k = min(xf, len(env) // 2)
+        if a0 > 0:
+            env[:k] = np.linspace(0, 1, k)
+        if a1 < n:
+            env[-k:] = np.linspace(1, 0, k)
+        mix[a0:a1] += bed(kind)[a0:a1] * env[:, None]
+        start += s.frames
+    snowy = look.snowy and look.snow_amount > 0 and not look.flowers and not look.park
 
     steps = np.zeros((n, 2))
     for i, ts in enumerate(scene.footstep_times()):
