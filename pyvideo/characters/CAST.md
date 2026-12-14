@@ -1,5 +1,7 @@
 # Character relationships and story notes (from 11 four-panel comics)
 
+> VOICEVOX の声：れんれん=白上虎太郎（ふつう）／あいあい=雨晴はう／ララ=もち子さん（セクシー／あん子）／こころん=猫使ビィ（おちつき）。変えるときは `voice.py` の VOICES。
+
 The four characters share one world. Before making a new short, check how each one talks and behaves here.
 
 ## Voice and personality (set by the user — this takes priority over anything read from the comics)

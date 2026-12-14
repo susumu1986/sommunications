@@ -29,9 +29,11 @@ ENV_FPS = 100   # 口パク用の音量の時間分解能（1秒あたり）
 VOICES = {
     "renren": ("白上虎太郎", "ふつう", dict(speed=1.08, pitch=0.0, intonation=1.25)),   # 明るく元気・頼れる
     "aiai": ("雨晴はう", "ノーマル", dict(speed=1.0, pitch=0.02, intonation=1.15)),      # 可愛らしく家庭的
-    "lala": ("四国めたん", "セクシー", dict(speed=0.94, pitch=0.0, intonation=1.1)),     # 色っぽいお姉さん
+    "lala": ("もち子さん", "セクシー／あん子", dict(speed=0.94, pitch=0.0, intonation=1.1)),   # 色っぽいお姉さん
     "kokoron": ("猫使ビィ", "おちつき", dict(speed=0.86, pitch=0.0, intonation=1.0)),    # ほのぼの
 }
+# 規約で表記が決まっている話者（それ以外は話者名そのまま）
+CREDIT_NAME = {"もち子さん": "もち子(cv 明日葉よもぎ)"}
 THINK_STYLES = ("ささやき", "ヒソヒソ", "囁き")   # 心の声はささやき声があれば使う
 
 _syn = None
@@ -186,7 +188,7 @@ def credits(shots):
                 n = VOICES[ln.speaker][0]
                 if n not in names:
                     names.append(n)
-    return ["VOICEVOX:" + n for n in names]
+    return ["VOICEVOX:" + CREDIT_NAME.get(n, n) for n in names]
 
 
 def setup():
