@@ -72,6 +72,12 @@ class Look:
     outline: bool = False        # キャラにイラスト風の輪郭線
     toon: float = 0.0            # キャラの陰影をやわらかく（0〜1）
     park: bool = False           # 公園：丸い木・小道・街灯・ベンチ
+    tree_kind: str = None        # 木の種類（nature.py）: broadleaf / momiji / sakura / bare。None は従来の木
+    particle_kind: str = "snow"  # 舞うもの: snow / petal（花びら）/ leaf（落ち葉）/ rain / none
+    wind: float = 0.2            # 風の強さ 0〜1（木の揺れ・草の波・舞うものの流れ）
+    wind_dir: tuple = (1.0, 0.3)  # 風の向き (x, z)
+    rain: float = 0.0            # 雨の強さ 0〜1（濡れた地面・水たまり・波紋）
+    litter: str = None           # 地面に積もるもの: momiji / sakura
 
 
 @dataclass
@@ -655,15 +661,71 @@ DATE_SHOTS = [
 ]
 
 
+# ---------------------------------------------------------------- 四季と天気（自然描写の見本）
+
+SPRING = Look(sun_dir=(-0.4, 0.7, 0.6), sun_col=(1.0, 0.96, 0.9), sky_top=(0.42, 0.66, 1.0),
+              sky_horizon=(0.86, 0.92, 1.0), fog_col=(0.92, 0.94, 1.0), fog_density=0.008,
+              snow_amount=2200, particle_kind="petal", ground_col=(0.5, 0.78, 0.32), ground_amp=0.4,
+              flowers=True, tree_kind="sakura", snowy=False, outline=True, toon=0.6,
+              wind=0.6, wind_dir=(1.0, 0.4), litter="sakura")
+RAINY = Look(sun_dir=(0.3, 0.8, 0.4), sun_col=(0.55, 0.58, 0.62), sky_top=(0.48, 0.52, 0.58),
+             sky_horizon=(0.68, 0.71, 0.75), fog_col=(0.62, 0.65, 0.70), fog_density=0.028,
+             snow_amount=7000, particle_kind="rain", ground_col=(0.36, 0.52, 0.28), ground_amp=0.4,
+             tree_kind="broadleaf", snowy=False, outline=True, toon=0.6, wind=0.35, rain=1.0)
+AUTUMN = Look(sun_dir=(-0.6, 0.45, 0.5), sun_col=(1.0, 0.84, 0.62), sky_top=(0.45, 0.62, 0.92),
+              sky_horizon=(0.96, 0.87, 0.76), fog_col=(0.95, 0.86, 0.74), fog_density=0.01,
+              snow_amount=700, particle_kind="leaf", ground_col=(0.56, 0.56, 0.3), ground_amp=0.4,
+              tree_kind="momiji", snowy=False, outline=True, toon=0.6, wind=0.5, litter="momiji")
+WINTER = Look(sun_dir=(-0.5, 0.42, 0.55), sun_col=(1.0, 0.94, 0.86), sky_top=(0.55, 0.64, 0.78),
+              sky_horizon=(0.84, 0.87, 0.92), fog_col=(0.84, 0.87, 0.92), fog_density=0.022,
+              snow_amount=7000, particle_kind="snow", ground_col=(0.93, 0.95, 0.99), ground_amp=0.4,
+              tree_kind="bare", snowy=True, outline=True, toon=0.6, wind=0.3)
+
+
+def _season_cam(u):
+    e = smooth(u)
+    return Camera(pos=(lerp(1.0, 0.5, e), lerp(1.05, 0.95, e), lerp(4.6, 4.0, e)), target=(0, 0.9, 0), fov=42)
+
+
+def _season_char(mood):
+    def f(u):
+        t = u * 95 / FPS
+        up = key(t, [(0, 0.0), (1.0, 0.0), (1.7, 0.6), (3.2, 0.6), (3.8, 0.2)])   # 空を見上げる
+        happy = mood != "rain"
+        r = renren(x=-0.38, z=0.2, yaw=0.15, pose="stand", look_up=up, blink=_blink(t, 3.1),
+                   expression="happy" if happy and t > 1.8 else "normal", tail_wag=0.5 + 0.5 * math.sin(t * 6),
+                   mouth_open=0.5 if happy and t > 1.8 else 0.0)
+        a = aiai(x=0.38, z=0.2, yaw=-0.15, look_up=up * 0.9, blink=_blink(t, 2.7, 0.8),
+                 expression="happy" if happy and t > 2.0 else "normal", head_tilt=0.1 * math.sin(t * 1.5),
+                 mouth_open=0.5 if happy and t > 2.0 else 0.0)
+        if mood == "rain":   # 雨：ちょっと困り顔で身を寄せる
+            r.x, a.x = -0.3, 0.3
+            r.blush = a.blush = 0.3
+        return [r, a]
+    return f
+
+
+SEASON_SHOTS = [
+    Shot("1_spring", 96, _season_cam, _season_char("spring"), SPRING, music="sunny",
+         lines=[Line(None, "はる ― さくら", 0.2, 2.6, style="subtitle")]),
+    Shot("2_rain", 96, _season_cam, _season_char("rain"), RAINY, music="rain",
+         lines=[Line(None, "あめ", 0.2, 2.6, style="subtitle")]),
+    Shot("3_autumn", 96, _season_cam, _season_char("autumn"), AUTUMN, music="healing",
+         lines=[Line(None, "あき ― もみじ", 0.2, 2.6, style="subtitle")]),
+    Shot("4_winter", 96, _season_cam, _season_char("winter"), WINTER, music="snow",
+         lines=[Line(None, "ふゆ ― ゆき", 0.2, 2.6, style="subtitle")]),
+]
+
+
 SCENES = {"snow": SNOW_SHOTS, "renren": RENREN_SHOTS, "renren_sheet": RENREN_SHEET,
           "aiai_sheet": AIAI_SHEET, "lala_sheet": LALA_SHEET,
           "kokoron_sheet": KOKORON_SHEET, "cast_sheet": CAST_SHEET,
-          "bento": BENTO_SHOTS, "date": DATE_SHOTS}
+          "bento": BENTO_SHOTS, "date": DATE_SHOTS, "seasons": SEASON_SHOTS}
 
 
 # 作品ごとのBGM（曲調, シード）。曲調の一覧は `python music.py`
 SCENE_MUSIC = {"snow": ("snow", 1), "renren": ("sunny", 1), "bento": ("kitchen", 1),
-               "date": ("romance", 1)}
+               "date": ("romance", 1), "seasons": ("sunny", 1)}
 CURRENT = "snow"
 
 

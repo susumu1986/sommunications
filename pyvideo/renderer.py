@@ -8,6 +8,7 @@ import numpy as np
 
 from scene import Character, Look
 from characters import make_character
+import nature
 
 F = np.float32
 
@@ -232,6 +233,8 @@ class World:
         GROUND_AMP[0] = look.ground_amp
         self.trees = look.trees
         self.park = look.park
+        self.look = look
+        self.time = 0.0
         # 1人でも複数人（リスト）でもOK
         chars = ch if isinstance(ch, (list, tuple)) else [ch]
         self.chars = [CharGeo(c) if c.kind == "mochi" else make_character(c, ground_height)
@@ -269,7 +272,10 @@ class World:
         d = g
         mat = np.full(len(p), GROUND)
         if self.trees:
-            leaves, trunk = sd_park_trees(p) if self.park else sd_trees(p)
+            if self.look.tree_kind in nature.NATURE_KINDS:
+                leaves, trunk = nature.sd_nature_trees(p, self.look, self.time)
+            else:
+                leaves, trunk = sd_park_trees(p) if self.park else sd_trees(p)
             mat = np.where(leaves < d, TREE, mat)
             d = np.minimum(d, leaves)
             mat = np.where(trunk < d, TRUNK, mat)
@@ -448,12 +454,61 @@ def draw_outline(col, t, hit, hi, mat, cmats, w, h):
     return out.reshape(-1, 3)
 
 
+def wet_reflection(world, look, sun, p, n, rd, c):
+    """雨の日の地面：うっすら空が映り、水たまりは鏡のように周りが映る（反射のレイを飛ばす）。"""
+    pm = nature.puddle_mask(p)
+    cosi = np.abs((rd * n).sum(-1))
+    fres = 0.03 + 0.97 * (1 - cosi) ** 5
+    R = norm(rd - 2 * (rd * n).sum(-1, keepdims=True) * n)
+    refl = sky(R, look, sun)
+    sel = np.nonzero(pm > 0.2)[0]
+    if sel.size:
+        ro = p[sel] + n[sel] * 0.02
+        rr = R[sel]
+        t = np.full(len(sel), 0.02, F)
+        hit = np.zeros(len(sel), bool)
+        idx = np.arange(len(sel))
+        for _ in range(48):
+            d = world.map(ro[idx] + rr[idx] * t[idx, None])
+            t[idx] += d * 0.9
+            done = d < 0.002 * t[idx] + 0.001
+            hit[idx[done]] = True
+            idx = idx[~done & (t[idx] < 25)]
+            if idx.size == 0:
+                break
+        hs = np.nonzero(hit)[0]
+        if hs.size:
+            q = ro[hs] + rr[hs] * t[hs, None]
+            _, m = world.map(q, want_mat=True)
+            nq = normal(world, q)
+            a = np.zeros((len(q), 3), F)
+            for k, v in ALBEDO.items():
+                a[m == k] = v
+            a[m == GROUND] = np.array(look.ground_col, F) * 0.6
+            a[m == TREE] = look.tree_col
+            if look.tree_kind in nature.NATURE_KINDS:
+                ts = (m == TREE) | (m == TRUNK)
+                a[ts] = nature.tree_albedo(q[ts], nq[ts], m[ts] == TREE, look, world.time)
+            if world.chars:
+                world.colorize_chars(q, nq, m, a)
+            lit = (np.clip(nq @ sun, 0, 1)[:, None] * np.array(look.sun_col, F)
+                   + (0.55 + 0.45 * nq[:, 1:2]) * np.array(look.sky_top, F) * 0.8)
+            col = a * lit
+            fogd = 1 - np.exp(-t[hs] * look.fog_density * 1.5)
+            col = col * (1 - fogd[:, None]) + np.array(look.fog_col, F) * fogd[:, None]
+            refl[sel[hs]] = col
+    k = (fres * 0.45 + 0.04) * look.rain
+    k = k + (0.8 - k) * pm * look.rain        # 水たまりは鏡に近い
+    return c * (1 - k[:, None] * 0.85) + refl * k[:, None]
+
+
 def render_frame(shot, u, time_s, w, h, max_steps=110):
     cam = shot.camera(u)
     import scene as _scene
     ch = _scene.characters_at(shot, u) if hasattr(_scene, "characters_at") else shot.character(u)
     look = shot.look
     world = World(ch, look)
+    world.time = time_s
     sun = norm(np.array(look.sun_dir, F))
 
     ro, rd, basis = camera_rays(cam, w, h)
@@ -462,9 +517,13 @@ def render_frame(shot, u, time_s, w, h, max_steps=110):
     t = np.full(n_rays, 0.05, F)
     hit = np.zeros(n_rays, bool)
     idx = np.arange(n_rays)
+    dlast = np.zeros(n_rays, F)
+    if look.tree_kind in nature.NATURE_KINDS:
+        max_steps = max(max_steps, 160)   # 葉のデコボコは細かいので歩数を増やす
     for _ in range(max_steps):
         p = ro + rd[idx] * t[idx, None]
         d = world.map(p)
+        dlast[idx] = d
         t[idx] += d * 0.85
         done = d < 0.0008 * t[idx] + 0.0006
         hit[idx[done]] = True
@@ -473,7 +532,8 @@ def render_frame(shot, u, time_s, w, h, max_steps=110):
         if idx.size == 0:
             break
     # ステップ上限まで収束しなかったレイも、遠方でなければ当たり扱い（縞模様対策）
-    hit[idx[t[idx] < far * 0.9]] = True
+    # ただし物のふちをかすめただけのレイ（まだ遠い）は空のまま（木のふちがギザギザにならないように）
+    hit[idx[(t[idx] < far * 0.9) & (dlast[idx] < 0.02 + 0.004 * t[idx])]] = True
     t[~hit] = far
 
     col = sky(rd, look, sun)
@@ -487,12 +547,20 @@ def render_frame(shot, u, time_s, w, h, max_steps=110):
             alb[mat == m] = c
         alb[mat == GROUND] = look.ground_col
         alb[mat == TREE] = look.tree_col
+        gsel = mat == GROUND
+        sub = alb[gsel]
+        glint = nature.paint_ground(p[gsel], sub, look, time_s, cam=ro)   # 草のムラ・風の波・落ち葉・濡れ
+        alb[gsel] = sub
+        natural = look.tree_kind in nature.NATURE_KINDS
+        if natural:
+            tsel = (mat == TREE) | (mat == TRUNK)
+            alb[tsel] = nature.tree_albedo(p[tsel], n[tsel], mat[tsel] == TREE, look, time_s)
         if look.flowers:
             gsel = mat == GROUND
             sub = alb[gsel]
             paint_flowers(p[gsel], sub)
             alb[gsel] = sub
-        if look.park:
+        if look.park and not natural:
             gsel = mat == GROUND
             sub = alb[gsel]
             paint_path(p[gsel], sub)
@@ -507,8 +575,10 @@ def render_frame(shot, u, time_s, w, h, max_steps=110):
         # 木の上向きの面には雪が積もる
         patch = (np.sin(p[:, 0] * 6.1) * np.sin(p[:, 1] * 8.3 + 1.0) * np.sin(p[:, 2] * 5.7)
                  + 0.5 * np.sin(p[:, 0] * 17.0 + p[:, 2] * 13.0))
-        snowy = look.snowy & (mat == TREE) & (n[:, 1] > 0.3) & (patch > 0.05 - 0.6 * (n[:, 1] - 0.45))
+        snowy = look.snowy & (not natural) & (mat == TREE) & (n[:, 1] > 0.3) & (patch > 0.05 - 0.6 * (n[:, 1] - 0.45))
         alb[snowy] = (0.9, 0.93, 0.97)
+        if look.rain > 0:   # 水たまりに雨の波紋
+            n[gsel] = nature.rain_ripples(p[gsel], n[gsel], time_s, look)
         shadow = soft_shadow(world, p + n * 0.01, sun)
         ao = ambient_occlusion(world, p, n)
         dif = np.clip(n @ sun, 0, 1) * shadow
@@ -524,9 +594,19 @@ def render_frame(shot, u, time_s, w, h, max_steps=110):
             flat = np.array(look.sun_col, F) * 0.35 + 0.65
             tl = (soft * flat)
             light = np.where(is_char[:, None], light * (1 - look.toon) + tl * look.toon, light)
+        if look.tree_kind in nature.NATURE_KINDS:
+            # 葉は光を少し透かす（影になっても色がくすまない）
+            leaf = mat == TREE
+            light[leaf] += np.array(look.sun_col, F) * (0.25 + 0.2 * shadow[leaf])[:, None]
         c = alb * light
         # 街灯の灯りは自分で光る
         c[mat == LAMP_GLOW] = np.array((2.2, 1.6, 0.85), F)
+        if glint is not None:   # 雪のきらめき
+            gi = np.nonzero(gsel)[0]
+            c[gi] += (glint * shadow[gi])[:, None] * np.array(look.sun_col, F)
+        if look.rain > 0:       # 濡れた地面と水たまりに、空や木が映る
+            gi = np.nonzero(gsel)[0]
+            c[gi] = wet_reflection(world, look, sun, p[gi], n[gi], rd[hi][gi], c[gi])
         # 目はツヤ（ハイライト）
         refl = rd[hi] - 2 * (rd[hi] * n).sum(-1, keepdims=True) * n
         spec = np.clip(refl @ sun, 0, 1) ** 60
@@ -551,8 +631,7 @@ def render_frame(shot, u, time_s, w, h, max_steps=110):
         col = draw_outline(col, t, hit, hi, mat, world.outline_mats, w, h)
 
     # 雪・花びら
-    pos, size = snow_particles(time_s, ro, look)
-    col = splat_snow(col, t, pos, size, ro, basis, w, h, look)
+    col = nature.splat(col, t, ro, basis, w, h, look, nature.particles(time_s, ro, look))
 
     # トーンマップ・ガンマ・ビネット・粒子
     img = col.reshape(h, w, 3)
