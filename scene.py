@@ -103,6 +103,7 @@ class Shot:
     walking: bool = False
     lines: list = field(default_factory=list)   # セリフ（Line のリスト）
     music: str = None    # このカットから曲調を変える（music.MOODS の名前）。None なら前のカットのまま
+    sfx: list = field(default_factory=list)   # 効果音 [(秒, "boing"), ...]（sfx.SFX の名前）
 
 
 # ---------------------------------------------------------------- 動きの部品

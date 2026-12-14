@@ -207,7 +207,39 @@ def build(path, seed=3, music_override=None, music_seed=None):
             x[-xf:] *= np.linspace(1, 0, xf)[:, None]
         bgm[a:e] += x
         print(f"  BGM {t0:5.1f}〜{t1:5.1f}秒: {music.MOODS[mood]['name']}（{mood}, seed={sd}）")
+    # キャラの声（VOICEVOX が入っていれば）。声の間はBGMを少し下げる（ダッキング）
+    voice_track = np.zeros(n)
+    try:
+        import voice
+        if voice.available():
+            start = 0
+            for s in scene.SHOTS:
+                for ln in s.lines:
+                    if ln.speaker in voice.VOICES and ln.text and ln.style != "hearts":
+                        x, _ = voice.synth(ln.speaker, ln.text, ln.style == "think")
+                        a = int((start / scene.FPS + ln.start) * SR)
+                        e = min(a + len(x), n)
+                        voice_track[a:e] += x[:e - a] * (0.55 if ln.style == "think" else 1.0)
+                start += s.frames
+            print("  声:", "、".join(voice.credits(scene.SHOTS)))
+    except Exception as ex:  # 声が作れなくても動画は作る
+        print("  （声はスキップ:", ex, ")")
+    if voice_track.any():
+        from scipy.ndimage import uniform_filter1d
+        duck = uniform_filter1d((np.abs(voice_track) > 0.02).astype(float), int(0.4 * SR))
+        bgm *= (1 - 0.55 * np.clip(duck * 3, 0, 1))[:, None]
+        mix *= (1 - 0.3 * np.clip(duck * 3, 0, 1))[:, None]
     mix += bgm * 0.55
+    mix += voice_track[:, None] * 1.4
+
+    # 効果音（吹き出し=ぽん、心の声=ぽよん、ハート=きらりん、Shot.sfx で好きな音）
+    import sfx
+    for t, name, v in sfx.events(scene.SHOTS, scene.FPS):
+        x = sfx.SFX[name](v)
+        a = int(t * SR)
+        e = min(a + len(x), n)
+        if 0 <= a < n:
+            mix[a:e] += x[:e - a, None] * 0.8
 
     # フェードイン・アウトと正規化
     fade = np.ones(n)

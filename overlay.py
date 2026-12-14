@@ -317,6 +317,21 @@ def draw_subtitle(img, speaker, text, t_in, t_out, row):
     img.alpha_composite(layer)
 
 
+def draw_credit(img, names):
+    """右下に小さくクレジット（例: VOICEVOX:四国めたん）"""
+    from PIL import ImageDraw
+    W, H = img.size
+    out = img.convert("RGBA")
+    layer = Image.new("RGBA", out.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    f = font(max(12, H // 40))
+    txt = "  ".join(names)
+    bx = d.textbbox((0, 0), txt, font=f)
+    x, y = W - bx[2] - H // 40, H - bx[3] - H // 40
+    d.text((x, y), txt, font=f, fill=(255, 255, 255, 230), stroke_width=2, stroke_fill=(60, 40, 30, 200))
+    return Image.alpha_composite(out, layer).convert("RGB")
+
+
 def compose(img, shot, u, t_local):
     """img (PIL RGB) にそのフレームのセリフを重ねて返す。"""
     lines = active_lines(shot, t_local)
@@ -353,6 +368,13 @@ def mouth_for(shot, t_local, kind):
     for ln in active_lines(shot, t_local):
         if ln.speaker == kind and ln.style not in ("think", "hearts"):
             k = t_local - ln.start
+            try:   # VOICEVOX の声があれば、声の大きさで口を動かす
+                import voice
+                e = voice.envelope_at(kind, ln.text, ln.style == "think", k)
+            except Exception:
+                e = None
+            if e is not None:
+                return None if k > ln.end - ln.start else (0.1 + 0.85 * min(e, 1.0) if e > 0.08 else 0.05)
             talking = k < len(ln.text) / 14 + 0.15   # 文字が出ている間だけ話す
             if not talking:
                 return None
