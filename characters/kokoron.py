@@ -44,9 +44,10 @@ def layout(c):
         lift = 0.03 * max(0.0, math.cos(ph))
         step = 0.04 * math.sin(ph)
         L["feet"].append(((s * 0.13, 0.03 + lift, 0.18 + step), (0.1, 0.035, 0.09)))
-        down = (s * 0.37, 0.22, 0.02)
-        hold = (s * 0.13, 0.40, 0.30)  # マグを両手で持つ位置
-        L["arms"].append(((s * 0.27, 0.50, 0.02), _lerp3(down, hold, c.arm_raise), 0.075, 0.05))
+        # 羽（フリッパー）：付け根を体の側面の低め・内側に置き、体に沿わせる（肩が上がって見えないように）
+        down = (s * 0.355, 0.17, 0.04)
+        hold = (s * 0.13, 0.38, 0.30)  # マグを両手で持つ位置
+        L["arms"].append(((s * 0.245, 0.42, 0.02), _lerp3(down, hold, c.arm_raise), 0.07, 0.048))
     return L
 
 
@@ -116,8 +117,8 @@ class Kokoron(Renren):
         q = self.local(p)
         fur, eyes, beak = self._parts(q)
         head, _, body, arm, _, foot, tail = fur
-        d = smin(head, body, 0.07)  # 頭と体の境目が少しわかる程度に
-        d = smin(d, arm, 0.03)
+        d = smin(head, body, 0.1)   # 頭と体をなめらかにつなげて、たまご形の丸いシルエットに
+        d = smin(d, arm, 0.05)
         d = smin(d, tail, 0.03)
         d = np.minimum(d, foot)
         fur_mat = np.array(FUR_MATS)[np.argmin(np.stack(fur, 0), 0)]
