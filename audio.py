@@ -122,7 +122,8 @@ def rain_sound(dur, rng):
 
 def music_plan(override=None, seed=None):
     """カットごとの曲調 → [(開始秒, 終了秒, 曲調, シード)]"""
-    mood, sd = override or scene.SCENE_MUSIC.get(scene.CURRENT, ("snow", 1))
+    base = scene.CURRENT[:-6] if scene.CURRENT.endswith("_voice") else scene.CURRENT
+    mood, sd = override or scene.SCENE_MUSIC.get(base, ("snow", 1))
     if seed is not None:
         sd = seed
     plan, start = [], 0
