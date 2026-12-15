@@ -78,6 +78,7 @@ class Look:
     wind_dir: tuple = (1.0, 0.3)  # 風の向き (x, z)
     rain: float = 0.0            # 雨の強さ 0〜1（濡れた地面・水たまり・波紋）
     litter: str = None           # 地面に積もるもの: momiji / sakura
+    ambience: str = None         # 環境音を指定: wind / rain / evening / day / quiet。None は景色から自動
 
 
 @dataclass
@@ -719,15 +720,157 @@ SEASON_SHOTS = [
 ]
 
 
+# ---------------------------------------------------------------- 四コマ「こころんくんは あったかい」
+# 寒い雪の日 → こころんくんが「ぼくを触ってもいいよぉ」→ みんなでぎゅっ → ほっこりリラックス
+
+WARM = Look(sun_dir=(0.3, 0.7, 0.65), sun_col=(1.0, 0.86, 0.68), sky_top=(1.0, 0.72, 0.62),
+            sky_horizon=(1.0, 0.9, 0.72), fog_col=(1.0, 0.86, 0.7), fog_density=0.01, snow_amount=0,
+            particle_kind="none", ground_col=(1.0, 0.9, 0.8), ground_amp=0.2, trees=False, snowy=False,
+            outline=True, toon=0.7, wind=0.0, ambience="quiet")
+COLD = Look(sun_dir=(-0.4, 0.5, 0.6), sun_col=(0.92, 0.95, 1.0), sky_top=(0.5, 0.62, 0.8),
+            sky_horizon=(0.82, 0.88, 0.95), fog_col=(0.82, 0.87, 0.94), fog_density=0.03,
+            snow_amount=6000, particle_kind="snow", ground_col=(0.93, 0.95, 1.0), ground_amp=0.3,
+            tree_kind="bare", snowy=True, outline=True, toon=0.6, wind=0.35)
+
+
+def reach(c, px, py, pz):
+    """c の片腕の手先を、ワールド座標 (px, py, pz) に届かせる（だきつく・さわる）。"""
+    S = c.radius / 0.5
+    f = (math.sin(c.yaw), math.cos(c.yaw))
+    r = (f[1], -f[0])
+    dx, dz = px - c.x, pz - c.z
+    lx = (dx * r[0] + dz * r[1]) / S
+    lz = (dx * f[0] + dz * f[1]) / S
+    c.hold = (1 if lx > 0 else -1, lx, (py - c.bob) / S / c.squash, lz)
+    return c
+
+
+def _shiver(c, t, ph):
+    c.x += 0.012 * math.sin(t * 52 + ph)
+    c.squash = 0.97 + 0.01 * math.sin(t * 40 + ph)
+    c.head_tilt += 0.03 * math.sin(t * 23 + ph)
+    return c
+
+
+def _w1_cam(u):
+    e = smooth(u)
+    return Camera(pos=(0.0, lerp(1.25, 1.1, e), lerp(4.2, 3.7, e)), target=(0, 0.62, 0), fov=36)
+
+
+def _w1_char(u):
+    t = u * 119 / FPS
+    r = renren(x=-0.78, z=0.05, yaw=0.18, pose="stand", arm_raise=1.0, blink=_blink(t, 2.6),
+               look_up=0.05, tail_wag=0.1)
+    a = aiai(x=0.0, z=-0.1, arm_raise=1.0, mouth_open=0.35, blink=_blink(t, 3.0, 0.9))
+    la = lala(x=0.78, z=0.05, yaw=-0.18, pose="stand", arm_raise=1.0, expression="smug", mouth_open=0.45,
+              tail_wag=0.2 * math.sin(t * 2))
+    return [_shiver(r, t, 0.0), _shiver(a, t, 1.7), _shiver(la, t, 3.1)]
+
+
+def _w2_cam(u):
+    e = smooth(u)
+    return Camera(pos=(lerp(0.4, 0.15, e), 1.45, lerp(4.0, 3.6, e)), target=(0.1, 0.5, 0.2), fov=38)
+
+
+def _w2_char(u):
+    t = u * 143 / FPS
+    arrive = smooth(t / 1.7)
+    kx = lerp(1.9, 0.0, arrive)
+    walking = t < 1.7
+    k = kokoron(x=kx, z=0.75, radius=0.42, yaw=lerp(-1.2, 0.0, smooth((t - 1.3) / 0.6)),
+                **(biped_walk(t, hz=1.8) if walking else dict(pose="stand")))
+    if walking:
+        k.head_tilt += 0.1 * math.sin(t * 1.8 * 2 * math.pi)   # よちよち
+    k.squash = (k.squash or 1.0) + 0.02 * math.sin(t * 2.0)
+    look = smooth((t - 0.6) / 0.5)
+    r = renren(x=-0.78, z=0.05, yaw=lerp(0.18, 0.6, look), pose="stand", arm_raise=1 - look,
+               mouth_open=0.35 * look, blink=_blink(t, 2.6), tail_wag=0.3 * look * math.sin(t * 6))
+    a = aiai(x=0.0, z=-0.1, yaw=0.25 * look, arm_raise=1 - 0.6 * look, mouth_open=0.3 * look,
+             blink=_blink(t, 3.0, 0.9))
+    la = lala(x=0.78, z=0.05, yaw=lerp(-0.18, -0.5, look), pose="stand", arm_raise=1 - look,
+              expression="smug" if t < 0.9 else "normal", mouth_open=0.4, tail_wag=0.2)
+    still = 1 - look
+    for c, ph in ((r, 0.0), (a, 1.7), (la, 3.1)):   # こころんくんを見て、ふるえが止まる
+        c.x += 0.012 * still * math.sin(t * 52 + ph)
+    return [r, a, la, k]
+
+
+def _w3_cam(u):
+    e = smooth(u)
+    return Camera(pos=(0.0, lerp(1.5, 1.4, e), lerp(3.4, 3.1, e)), target=(0, 0.55, 0.1), fov=36)
+
+
+def _group(t, close, relaxed):
+    """こころんくんを囲んで、みんなでぎゅっ。close=0〜1 で寄っていく。"""
+    sway = 0.02 * math.sin(t * 1.3)
+    k = kokoron(x=sway, z=0.4, radius=0.42, expression="sleepy" if relaxed else "happy",
+                squash=1 + 0.025 * math.sin(t * 2.2))
+    r = renren(x=lerp(-0.95, -0.55, close) + sway, z=0.25, yaw=0.5, pose="stand",
+               expression="happy", mouth_open=0.0 if relaxed else 0.6, blush=0.6,
+               blink=1.0, tail_wag=0.4 * math.sin(t * (3 if relaxed else 8)))
+    a = aiai(x=sway, z=-0.02, bob=0.14, look_up=-0.25, expression="happy", mouth_open=0.0 if relaxed else 0.55,
+             blush=0.6, arm_raise=1.0)
+    la = lala(x=lerp(0.95, 0.55, close) + sway, z=0.25, yaw=-0.5, pose="stand", expression="happy",
+              mouth_open=0.0 if relaxed else 0.6, blush=0.6, tail_wag=0.3 * math.sin(t * 2))
+    if close > 0.6:
+        reach(r, k.x - 0.24, 0.36, k.z + 0.0)
+        reach(la, k.x + 0.24, 0.36, k.z + 0.0)
+    return [r, a, la, k]
+
+
+def _w3_char(u):
+    t = u * 129 / FPS
+    return _group(t, smooth(t / 0.7), relaxed=False)
+
+
+def _w4_cam(u):
+    e = smooth(u)
+    return Camera(pos=(lerp(0.25, -0.15, e), 1.4, lerp(3.1, 2.8, e)), target=(0, 0.55, 0.1), fov=36)
+
+
+def _w4_char(u):
+    t = u * 263 / FPS
+    return _group(t, 1.0, relaxed=True)
+
+
+WARM_SHOTS = [
+    Shot("1_cold", 120, _w1_cam, _w1_char, COLD, music="snow", sfx=[(0.1, "whoosh", 0.7)], lines=[
+        Line("renren", "", 0.0, 5.0, style="shiver"), Line("aiai", "", 0.0, 5.0, style="shiver"),
+        Line("lala", "", 0.0, 5.0, style="shiver"),
+        Line("renren", "", 0.2, 5.0, style="breath"), Line("aiai", "", 0.5, 5.0, style="breath"),
+        Line("lala", "", 0.8, 5.0, style="breath"),
+        Line("renren", "今日は 一段と 冷えるね……", 1.0, 4.4),
+    ]),
+    Shot("2_kokoron", 144, _w2_cam, _w2_char, COLD, sfx=[(0.4, "sparkle", 0.9), (1.0, "pop", 0.4)], lines=[
+        Line("kokoron", "", 0.0, 6.0, style="glow"),
+        Line("renren", "", 0.9, 2.0, style="surprise"), Line("aiai", "", 1.0, 2.1, style="surprise"),
+        Line("lala", "", 1.1, 2.2, style="surprise"),
+        Line("kokoron", "みんなぁ、ぼくを 触っても いいよぉ", 1.8, 6.0),
+    ]),
+    Shot("3_hug", 130, _w3_cam, _w3_char, WARM, music="healing", sfx=[(0.5, "poyon", 0.6)], lines=[
+        Line("kokoron", "", 0.0, 5.4, style="glow"), Line(None, "", 0.0, 5.4, style="warm"),
+        Line("aiai", "", 1.0, 5.2, style="hearts"),
+        Line("lala", "", 1.2, 5.2, style="hearts"),
+        Line("aiai", "わぁ……こころんくん、あったかい……", 0.6, 3.6),
+        Line("renren", "ほんとだ……ぽかぽかする……", 3.4, 5.4),
+    ]),
+    Shot("4_relax", 264, _w4_cam, _w4_char, WARM, lines=[
+        Line("kokoron", "", 0.0, 11.0, style="glow"), Line(None, "", 0.0, 11.0, style="warm"),
+        Line("kokoron", "みんなが あったかいと、ぼくも うれしいねぇ…（ほわぁ）", 0.5, 6.0),
+        Line("lala", "なにこれ…… 最高の リラックスだわ……♡", 6.0, 10.6),
+    ]),
+]
+
+
 SCENES = {"snow": SNOW_SHOTS, "renren": RENREN_SHOTS, "renren_sheet": RENREN_SHEET,
           "aiai_sheet": AIAI_SHEET, "lala_sheet": LALA_SHEET,
           "kokoron_sheet": KOKORON_SHEET, "cast_sheet": CAST_SHEET,
-          "bento": BENTO_SHOTS, "date": DATE_SHOTS, "seasons": SEASON_SHOTS}
+          "bento": BENTO_SHOTS, "date": DATE_SHOTS, "seasons": SEASON_SHOTS, "warm": WARM_SHOTS}
 
 
 # 作品ごとのBGM（曲調, シード）。曲調の一覧は `python music.py`
 SCENE_MUSIC = {"snow": ("snow", 1), "renren": ("sunny", 1), "bento": ("kitchen", 1),
-               "date": ("romance", 1), "seasons": ("sunny", 1)}
+               "date": ("romance", 1), "seasons": ("sunny", 1), "warm": ("snow", 2)}
 CURRENT = "snow"
 
 

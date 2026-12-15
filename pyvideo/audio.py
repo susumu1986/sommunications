@@ -155,7 +155,8 @@ def build(path, seed=3, music_override=None, music_seed=None):
             beds[kind] = {"wind": lambda: wind(dur, rng) * 0.6,
                           "rain": lambda: rain_sound(dur, rng),
                           "evening": lambda: wind(dur, rng) * 0.15 + crickets(dur, rng),
-                          "day": lambda: wind(dur, rng) * 0.15 + birds(dur, rng)}[kind]()
+                          "day": lambda: wind(dur, rng) * 0.15 + birds(dur, rng),
+                          "quiet": lambda: wind(dur, rng) * 0.04}[kind]()
         return beds[kind]
 
     mix = np.zeros((n, 2))
@@ -163,7 +164,7 @@ def build(path, seed=3, music_override=None, music_seed=None):
     xf = int(0.6 * SR)
     for s in scene.SHOTS:
         lk = s.look
-        kind = ("rain" if getattr(lk, "rain", 0) > 0 else
+        kind = getattr(lk, "ambience", None) or ("rain" if getattr(lk, "rain", 0) > 0 else
                 "wind" if lk.snowy and not lk.flowers and not lk.park else
                 "evening" if lk.park else "day")
         a0 = max(0, int(start / scene.FPS * SR) - xf // 2)
