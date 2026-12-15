@@ -103,6 +103,7 @@ class Shot:
     walking: bool = False
     lines: list = field(default_factory=list)   # セリフ（Line のリスト）
     music: str = None    # このカットから曲調を変える（music.MOODS の名前）。None なら前のカットのまま
+    slow: float = 1.0    # 声つき版でカットを伸ばした倍率（足音の間隔もこれで伸ばす）
     sfx: list = field(default_factory=list)   # 効果音 [(秒, "boing"), ...]（sfx.SFX の名前）
 
 
@@ -757,7 +758,7 @@ def fit_to_voice(shots, pad=0.35):
                 f = max(f, (len(x) / voice.SR + pad) / max(ln.end - ln.start, 0.1))
         lines = [dataclasses.replace(ln, start=ln.start * f, end=ln.end * f) for ln in s.lines]
         sfx = [(t * f, *rest) for t, *rest in s.sfx]
-        out.append(dataclasses.replace(s, frames=int(round(s.frames * f)), lines=lines, sfx=sfx))
+        out.append(dataclasses.replace(s, frames=int(round(s.frames * f)), lines=lines, sfx=sfx, slow=f))
     return out
 
 
@@ -798,8 +799,9 @@ def footstep_times():
         if s.walking:
             dur = s.frames / FPS
             k = 1
-            while k / STEP_HZ < dur:
-                out.append(start / FPS + k / STEP_HZ)
+            hz = STEP_HZ / s.slow
+            while k / hz < dur:
+                out.append(start / FPS + k / hz)
                 k += 1
         start += s.frames
     return out
