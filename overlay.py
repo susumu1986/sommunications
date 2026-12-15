@@ -20,7 +20,7 @@ import math
 import os
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 FONT_CANDIDATES = [
     "/usr/share/fonts/truetype/fonts-japanese-gothic.ttf",
@@ -332,6 +332,125 @@ def draw_credit(img, names):
     return Image.alpha_composite(out, layer).convert("RGB")
 
 
+EFFECTS = ("shiver", "breath", "glow", "warm", "surprise")   # セリフではない演出（Line の style に指定）
+
+
+def _fade(t_in, t_out, a=0.3, b=0.4):
+    return min(t_in / a, 1.0) * min(max(t_out / b, 0.0), 1.0)
+
+
+def draw_shiver(img, anchor, r, t, k):
+    """ぶるぶる：頭の両わきに青い波線（漫画の「寒い」表現）"""
+    layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    ax, ay = anchor
+    lw = max(2, int(r / 14))
+    for side in (-1, 1):
+        for j, (dy, ln) in enumerate(((-0.2, 0.5), (0.7, 0.45))):
+            x0 = ax + side * r * (1.55 + 0.12 * j + 0.05 * math.sin(t * 30 + j))
+            y0 = ay + dy * r
+            pts = [(x0 + r * 0.07 * math.sin(i * 1.6 + t * 40), y0 + i * r * ln / 6) for i in range(7)]
+            d.line(pts, fill=(70, 120, 230, int(230 * k)), width=lw, joint="curve")
+    img.alpha_composite(layer)
+
+
+def draw_breath(img, anchor, r, t, k, side=1):
+    """白い息：口元から、ふわっと白いもやが出て消える（約1.4秒ごと）"""
+    layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    ax, ay = anchor
+    life = (t % 1.4) / 1.4
+    if life < 0.75:
+        e = life / 0.75
+        for j in range(3):
+            cx = ax + side * r * (0.45 + 0.9 * e + 0.22 * j)
+            cy = ay + r * (1.0 - 0.15 * e - 0.08 * j)
+            rr = r * (0.12 + 0.2 * e) * (1 - 0.2 * j)
+            a = int(200 * k * (1 - e) ** 0.8)
+            d.ellipse((cx - rr, cy - rr * 0.8, cx + rr, cy + rr * 0.8), fill=(255, 255, 255, a))
+        layer = layer.filter(ImageFilter.GaussianBlur(max(1, r * 0.05)))
+    img.alpha_composite(layer)
+
+
+def draw_glow(img, anchor, r, t, k):
+    """ぽかぽかオーラ：体のまわりにオレンジの光（ゆっくり明滅）"""
+    W, H = img.size
+    ax, ay = anchor
+    cx, cy = ax, ay + r * 1.2
+    R = r * (2.0 + 0.08 * math.sin(t * 3))
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    d = np.sqrt(((xx - cx) / (R * 0.9)) ** 2 + ((yy - cy) / R) ** 2)
+    ring = np.exp(-((d - 0.78) / 0.16) ** 2)
+    a = np.clip(ring * k * (0.85 + 0.15 * math.sin(t * 3)), 0, 1)[..., None]
+    base = np.asarray(img).astype(np.float32)
+    warm = np.array([255, 150, 70, 0], np.float32)
+    base[..., :3] = base[..., :3] + (warm[:3] - base[..., :3] * 0.35) * a * 0.45
+    img.paste(Image.fromarray(np.clip(base, 0, 255).astype(np.uint8), "RGBA"))
+
+
+def draw_warm(img, t, k):
+    """ほっこり：画面全体をあたたかい色に包み、ふわふわの光の玉を浮かべる"""
+    W, H = img.size
+    base = np.asarray(img).astype(np.float32)
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    vig = np.sqrt(((xx - W / 2) / W) ** 2 + ((yy - H / 2) / H) ** 2)
+    tint = np.array([255, 196, 140], np.float32)
+    a = (0.05 + 0.25 * np.clip(vig * 1.6 - 0.3, 0, 1))[..., None] * k
+    base[..., :3] = base[..., :3] * (1 - a) + tint * a
+    img.paste(Image.fromarray(np.clip(base, 0, 255).astype(np.uint8), "RGBA"))
+    layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    rng = np.random.default_rng(7)
+    for i in range(14):
+        x = rng.random() * W
+        y = (rng.random() * H - t * H * (0.02 + 0.03 * rng.random())) % H
+        if 0.3 * W < x < 0.7 * W and y > 0.25 * H:
+            continue   # キャラの顔のあたりには置かない
+        rr = H * (0.03 + 0.05 * rng.random())
+        al = int(110 * k * (0.6 + 0.4 * math.sin(t * 1.5 + i)))
+        d.ellipse((x - rr, y - rr, x + rr, y + rr), fill=(255, 240, 200, al))
+    img.alpha_composite(layer.filter(ImageFilter.GaussianBlur(H / 90)))
+
+
+def draw_surprise(img, anchor, r, t_in, k):
+    """はっ！：頭の横に3本のびっくり線"""
+    layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    ax, ay = anchor
+    pop = min(t_in / 0.15, 1.0)
+    lw = max(2, int(r / 12))
+    for j, ang in enumerate((-0.5, 0.0, 0.5)):
+        a = -math.pi / 2 + ang + 0.6
+        x0, y0 = ax + r * 1.1 * math.cos(a), ay - r * 0.5 + r * 1.1 * math.sin(a)
+        x1, y1 = ax + r * (1.1 + 0.45 * pop) * math.cos(a), ay - r * 0.5 + r * (1.1 + 0.45 * pop) * math.sin(a)
+        d.line((x0, y0, x1, y1), fill=(240, 120, 40, int(255 * k)), width=lw)
+    img.alpha_composite(layer)
+
+
+def draw_effects(out, lines, heads, t_local):
+    for ln in lines:
+        if ln.style not in EFFECTS:
+            continue
+        t_in, t_out = t_local - ln.start, ln.end - t_local
+        k = _fade(t_in, t_out)
+        if ln.style == "warm":
+            draw_warm(out, t_local, k)
+            continue
+        head = heads.get(ln.speaker)
+        if head is None:
+            continue
+        (a, r) = head
+        a, r = (float(a[0]), float(a[1])), float(r)
+        if ln.style == "shiver":
+            draw_shiver(out, a, r, t_local, k)
+        elif ln.style == "breath":
+            draw_breath(out, a, r, t_local + 0.37 * len(ln.speaker), k, side=-1 if a[0] < out.size[0] / 2 else 1)
+        elif ln.style == "glow":
+            draw_glow(out, a, r, t_local, k)
+        elif ln.style == "surprise":
+            draw_surprise(out, a, r, t_in, k)
+
+
 def compose(img, shot, u, t_local):
     """img (PIL RGB) にそのフレームのセリフを重ねて返す。"""
     lines = active_lines(shot, t_local)
@@ -341,8 +460,13 @@ def compose(img, shot, u, t_local):
     out = img.convert("RGBA")
     heads = head_positions(shot, u, W, H)
     avoid = [(face_rect(a, r), 0.25) for a, r in heads.values()]   # 顔は隠さない
+    # 演出は先に（光・色 → その上に吹き出し）。glow と warm は下に敷く
+    order = {"warm": 0, "glow": 1}
+    draw_effects(out, sorted(lines, key=lambda l: order.get(l.style, 2)), heads, t_local)
     row = 0
     for ln in sorted(lines, key=lambda l: l.start):
+        if ln.style in EFFECTS:
+            continue
         t_in, t_out = t_local - ln.start, ln.end - t_local
         style = ln.style
         head = heads.get(ln.speaker) if ln.speaker else None
@@ -366,7 +490,7 @@ def compose(img, shot, u, t_local):
 def mouth_for(shot, t_local, kind):
     """口パク：その時間に kind が声に出して話していれば口の開き具合（0〜1）、なければ None。"""
     for ln in active_lines(shot, t_local):
-        if ln.speaker == kind and ln.style not in ("think", "hearts"):
+        if ln.speaker == kind and ln.style not in ("think", "hearts") + EFFECTS:
             k = t_local - ln.start
             try:   # VOICEVOX の声があれば、声の大きさで口を動かす
                 import voice
