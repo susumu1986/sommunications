@@ -91,6 +91,8 @@ def style_id(kind, think=False):
     for sp in _metas:
         if sp.name == name:
             styles = {s.name: s.id for s in sp.styles}
+            if isinstance(think, str):   # Line(voice="びくびく") のように声の種類を指定
+                return styles.get(think, styles.get(style, next(iter(styles.values())))), name
             if think:
                 for st in THINK_STYLES:
                     if st in styles:
@@ -100,6 +102,8 @@ def style_id(kind, think=False):
 
 
 def _clean(text):
+    import re
+    text = re.sub(r"（(震え声|小声|ささやき)）", "", text)   # ト書きは読まない
     return text.replace("（", "").replace("）", "").replace("♡", "").replace("〜", "ー").replace("～", "ー").strip()
 
 
@@ -147,7 +151,7 @@ def prepare(shots):
     for s in shots:
         for ln in getattr(s, "lines", []):
             if ln.speaker in VOICES and ln.text and ln.style != "hearts":
-                x, _ = synth(ln.speaker, ln.text, ln.style == "think")
+                x, _ = synth(ln.speaker, ln.text, (getattr(ln, "voice", None) or ln.style == "think"))
                 dur = len(x) / SR
                 if dur > (ln.end - ln.start) + 0.3:
                     print(f"  ⚠ セリフの声（{dur:.1f}秒）が表示時間（{ln.end - ln.start:.1f}秒）より長い: {ln.text}")
@@ -160,7 +164,7 @@ def fits(shots):
     for s in shots:
         for ln in s.lines:
             if ln.speaker in VOICES and ln.text and ln.style != "hearts":
-                x, _ = synth(ln.speaker, ln.text, ln.style == "think")
+                x, _ = synth(ln.speaker, ln.text, (getattr(ln, "voice", None) or ln.style == "think"))
                 if len(x) / SR > (ln.end - ln.start) + 0.3:
                     return False
     return True

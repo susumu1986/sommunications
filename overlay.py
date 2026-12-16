@@ -33,7 +33,7 @@ FONT_PATH = next((p for p in FONT_CANDIDATES if os.path.exists(p)), None)
 SPEAKERS = {
     "renren":  dict(name="れんれん",  col=(176, 92, 24),  head=0.78),
     "aiai":    dict(name="あいあい",  col=(222, 96, 140), head=0.80),
-    "lala":    dict(name="ララ",      col=(150, 70, 170), head=0.72),
+    "lala":    dict(name="ララ",      col=(150, 70, 170), head=0.72, head_stand=0.9),
     "kokoron": dict(name="こころん",  col=(60, 86, 140),  head=0.80),
 }
 INK = (86, 52, 36)          # キャラの輪郭線と同じこげ茶
@@ -109,7 +109,9 @@ def head_positions(shot, u, w, h):
             continue
         S = c.radius / 0.5
         gy = float(renderer.ground_height(np.array(c.x, float), np.array(c.z, float)))
-        head_y = gy + c.bob + SPEAKERS.get(c.kind, {}).get("head", 0.75) * S * c.squash
+        sp = SPEAKERS.get(c.kind, {})
+        hh = sp.get("head_stand", sp.get("head", 0.75)) if c.pose == "stand" else sp.get("head", 0.75)
+        head_y = gy + c.bob + hh * S * c.squash
         a = project(cam, (c.x, head_y, c.z), w, h)
         b = project(cam, (c.x, head_y + 0.3 * S, c.z), w, h)
         if a is None or b is None:
@@ -332,7 +334,7 @@ def draw_credit(img, names):
     return Image.alpha_composite(out, layer).convert("RGB")
 
 
-EFFECTS = ("shiver", "breath", "glow", "warm", "surprise", "burst")   # セリフではない演出（Line の style に指定）
+EFFECTS = ("shiver", "breath", "glow", "warm", "surprise", "burst", "gloom", "sweat", "tears", "sparkle")   # セリフではない演出（Line の style に指定）
 
 
 def _fade(t_in, t_out, a=0.3, b=0.4):
@@ -451,6 +453,78 @@ def draw_burst(img, t, k, col=(255, 150, 150)):
     img.paste(Image.fromarray(np.clip(base, 0, 255).astype(np.uint8), "RGBA"))
 
 
+def draw_gloom(img, anchor, r, t, k):
+    """どんより：頭の上に青いもやもや雲とうずまき"""
+    layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    ax, ay = anchor
+    cx, cy = ax - r * 0.2, ay - r * (1.5 + 0.05 * math.sin(t * 2))
+    for j in range(7):
+        a = j / 7 * 2 * math.pi + 0.2 * math.sin(t * 1.5 + j)
+        rr = r * (0.42 + 0.06 * math.sin(t * 2 + j))
+        x, y = cx + r * 0.55 * math.cos(a), cy + r * 0.32 * math.sin(a)
+        d.ellipse((x - rr, y - rr, x + rr, y + rr), fill=(120, 175, 220, int(200 * k)))
+    d.ellipse((cx - r * 0.6, cy - r * 0.4, cx + r * 0.6, cy + r * 0.4), fill=(120, 175, 220, int(200 * k)))
+    pts = [(cx + r * 0.05 * i ** 0.9 * math.cos(i * 0.55 + t * 2), cy + r * 0.035 * i ** 0.9 * math.sin(i * 0.55 + t * 2))
+           for i in range(1, 22)]
+    d.line(pts, fill=(60, 110, 170, int(230 * k)), width=max(2, int(r / 14)))
+    for j in range(3):   # 頭へ垂れる尻尾
+        y = cy + r * (0.45 + 0.25 * j)
+        x = cx + r * 0.25 * math.sin(j * 1.4 + t * 2)
+        rr = r * (0.12 - 0.03 * j)
+        d.ellipse((x - rr, y - rr, x + rr, y + rr), fill=(120, 175, 220, int(200 * k)))
+    img.alpha_composite(layer)
+
+
+def _drop(d, x, y, s, alpha, col=(110, 190, 240)):
+    """しずく（汗・涙）の形"""
+    pts = [(x, y - s * 1.4)] + [(x + s * math.sin(a), y + s * math.cos(a) * 0.95) for a in np.linspace(-2.2, 2.2, 14)]
+    d.polygon(pts, fill=(*col, alpha), outline=(70, 120, 180, alpha))
+    d.ellipse((x - s * 0.45, y - s * 0.3, x - s * 0.1, y + s * 0.05), fill=(255, 255, 255, alpha))
+
+
+def draw_sweat(img, anchor, r, t, k, side=1):
+    """あせっ：頭の横に大きな汗のしずく（少しずつ垂れる）"""
+    layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    ax, ay = anchor
+    slide = (t * 0.25) % 0.5
+    _drop(d, ax + side * r * 0.95, ay + r * (0.55 + slide), r * 0.17, int(240 * k))
+    img.alpha_composite(layer)
+
+
+def draw_tears(img, anchor, r, t, k):
+    """笑い泣き：目じりから涙がぽろぽろ"""
+    layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    ax, ay = anchor
+    for side in (-1, 1):
+        for j in range(2):
+            life = ((t + j * 0.45 + (0.2 if side > 0 else 0)) % 0.9) / 0.9
+            x = ax + side * r * (0.62 + 0.35 * life)
+            y = ay + r * (0.3 + 0.35 * life - 0.4 * life * (1 - life))
+            _drop(d, x, y, r * 0.09, int(230 * k * (1 - life ** 3)))
+    img.alpha_composite(layer)
+
+
+def draw_sparkle(img, t, k):
+    """きらきら：画面のまわりに黄色い星がまたたく"""
+    W, H = img.size
+    layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    rng = np.random.default_rng(11)
+    for i in range(16):
+        x, y = rng.random() * W, rng.random() * H
+        if 0.25 * W < x < 0.75 * W and 0.2 * H < y < 0.95 * H:
+            continue
+        s = H * (0.012 + 0.02 * rng.random()) * (0.6 + 0.4 * math.sin(t * 4 + i * 1.3))
+        a = int(230 * k)
+        d.polygon([(x, y - s * 2), (x + s * 0.4, y - s * 0.4), (x + s * 2, y), (x + s * 0.4, y + s * 0.4),
+                   (x, y + s * 2), (x - s * 0.4, y + s * 0.4), (x - s * 2, y), (x - s * 0.4, y - s * 0.4)],
+                  fill=(255, 220, 90, a))
+    img.alpha_composite(layer)
+
+
 def draw_effects(out, lines, heads, t_local):
     for ln in lines:
         if ln.style not in EFFECTS:
@@ -462,6 +536,9 @@ def draw_effects(out, lines, heads, t_local):
             continue
         if ln.style == "burst":
             draw_burst(out, t_local, k)
+            continue
+        if ln.style == "sparkle":
+            draw_sparkle(out, t_local, k)
             continue
         head = heads.get(ln.speaker)
         if head is None:
@@ -476,6 +553,12 @@ def draw_effects(out, lines, heads, t_local):
             draw_glow(out, a, r, t_local, k)
         elif ln.style == "surprise":
             draw_surprise(out, a, r, t_in, k)
+        elif ln.style == "gloom":
+            draw_gloom(out, a, r, t_local, k)
+        elif ln.style == "sweat":
+            draw_sweat(out, a, r, t_local, k, side=-1 if a[0] < out.size[0] / 2 else 1)
+        elif ln.style == "tears":
+            draw_tears(out, a, r, t_local, k)
 
 
 def compose(img, shot, u, t_local):
@@ -488,8 +571,12 @@ def compose(img, shot, u, t_local):
     heads = head_positions(shot, u, W, H)
     avoid = [(face_rect(a, r), 0.25) for a, r in heads.values()]   # 顔は隠さない
     # 演出は先に（光・色 → その上に吹き出し）。glow と warm は下に敷く
-    order = {"warm": 0, "burst": 0, "glow": 1}
+    order = {"warm": 0, "burst": 0, "sparkle": 0, "glow": 1}
     draw_effects(out, sorted(lines, key=lambda l: order.get(l.style, 2)), heads, t_local)
+    for ln in lines:   # もやもや雲の上には吹き出しを置かない
+        if ln.style == "gloom" and ln.speaker in heads:
+            (x, y), r = heads[ln.speaker]
+            avoid.append(((x - r * 1.0, y - r * 2.1, x + r * 0.7, y - r * 0.8), 0.25))
     row = 0
     for ln in sorted(lines, key=lambda l: l.start):
         if ln.style in EFFECTS:
@@ -521,7 +608,7 @@ def mouth_for(shot, t_local, kind):
             k = t_local - ln.start
             try:   # VOICEVOX の声があれば、声の大きさで口を動かす
                 import voice
-                e = voice.envelope_at(kind, ln.text, ln.style == "think", k)
+                e = voice.envelope_at(kind, ln.text, (getattr(ln, "voice", None) or ln.style == "think"), k)
             except Exception:
                 e = None
             if e is not None:
