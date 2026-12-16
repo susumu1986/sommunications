@@ -332,7 +332,7 @@ def draw_credit(img, names):
     return Image.alpha_composite(out, layer).convert("RGB")
 
 
-EFFECTS = ("shiver", "breath", "glow", "warm", "surprise")   # セリフではない演出（Line の style に指定）
+EFFECTS = ("shiver", "breath", "glow", "warm", "surprise", "burst")   # セリフではない演出（Line の style に指定）
 
 
 def _fade(t_in, t_out, a=0.3, b=0.4):
@@ -427,6 +427,30 @@ def draw_surprise(img, anchor, r, t_in, k):
     img.alpha_composite(layer)
 
 
+def draw_burst(img, t, k, col=(255, 150, 150)):
+    """ドキッ！：画面のまわりから中心へ向かう集中線と、ピンクの光"""
+    W, H = img.size
+    layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    cx, cy = W / 2, H * 0.45
+    R = math.hypot(W, H) * 0.6
+    rng = np.random.default_rng(int(t * 12))   # 1秒に12回ちらつく
+    for i in range(48):
+        a = 2 * math.pi * (i + rng.random() * 0.6) / 48
+        r0 = R * (0.62 + 0.12 * rng.random())
+        wdt = 0.012 + 0.012 * rng.random()
+        p = [(cx + R * 1.2 * math.cos(a - wdt), cy + R * 1.2 * math.sin(a - wdt)),
+             (cx + r0 * math.cos(a), cy + r0 * math.sin(a)),
+             (cx + R * 1.2 * math.cos(a + wdt), cy + R * 1.2 * math.sin(a + wdt))]
+        d.polygon(p, fill=(*col, int(170 * k)))
+    img.alpha_composite(layer)
+    base = np.asarray(img).astype(np.float32)
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    v = np.clip(np.hypot((xx - cx) / W, (yy - cy) / H) * 2.2 - 0.6, 0, 1)[..., None] * 0.35 * k
+    base[..., :3] = base[..., :3] * (1 - v) + np.array([255, 170, 150], np.float32) * v
+    img.paste(Image.fromarray(np.clip(base, 0, 255).astype(np.uint8), "RGBA"))
+
+
 def draw_effects(out, lines, heads, t_local):
     for ln in lines:
         if ln.style not in EFFECTS:
@@ -435,6 +459,9 @@ def draw_effects(out, lines, heads, t_local):
         k = _fade(t_in, t_out)
         if ln.style == "warm":
             draw_warm(out, t_local, k)
+            continue
+        if ln.style == "burst":
+            draw_burst(out, t_local, k)
             continue
         head = heads.get(ln.speaker)
         if head is None:
@@ -461,7 +488,7 @@ def compose(img, shot, u, t_local):
     heads = head_positions(shot, u, W, H)
     avoid = [(face_rect(a, r), 0.25) for a, r in heads.values()]   # 顔は隠さない
     # 演出は先に（光・色 → その上に吹き出し）。glow と warm は下に敷く
-    order = {"warm": 0, "glow": 1}
+    order = {"warm": 0, "burst": 0, "glow": 1}
     draw_effects(out, sorted(lines, key=lambda l: order.get(l.style, 2)), heads, t_local)
     row = 0
     for ln in sorted(lines, key=lambda l: l.start):

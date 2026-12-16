@@ -862,15 +862,125 @@ WARM_SHOTS = [
 ]
 
 
+# ---------------------------------------------------------------- 四コマ「まだ、帰りたくないな」（れんれんくん × あいあいちゃん）
+# 夕暮れの公園の入り口でお別れ → 2人とも心の中で「まだ帰りたくない」→ 同時に「あのね！」→ 手をつないで遠回り
+
+DUSK = Look(sun_dir=(-0.45, 0.12, -0.89), sun_col=(1.0, 0.66, 0.55),
+            sky_top=(0.24, 0.22, 0.52), sky_horizon=(0.92, 0.5, 0.42),
+            fog_col=(0.72, 0.56, 0.66), fog_density=0.006, snow_amount=300,
+            particle_col=(1.0, 0.9, 0.6), ground_col=(0.44, 0.58, 0.32), ground_amp=0.0,
+            tree_col=(0.26, 0.4, 0.22), snowy=False, outline=True, toon=0.6, park=True)
+
+BYE_Z = 1.2   # 2人が立ち止まる場所（公園の入り口）
+
+
+def _bye_pair(t, rr=None, aa=None):
+    """向かい合って立つ2人（手はつながない）"""
+    r = renren(x=-0.42, z=BYE_Z, yaw=0.45, pose="stand", blink=_blink(t, 3.3),
+               tail_wag=0.15 * math.sin(t * 3))
+    a = aiai(x=0.42, z=BYE_Z, yaw=-0.45, blink=_blink(t, 2.9, 1.1), arm_raise=0.35)
+    for c, kw in ((r, rr or {}), (a, aa or {})):
+        for k, v in kw.items():
+            setattr(c, k, v)
+    return [r, a]
+
+
+def _g1_cam(u):
+    e = smooth(u)
+    return Camera(pos=(lerp(0.9, 0.5, e), 1.0, BYE_Z + lerp(3.6, 3.1, e)), target=(0, 0.7, BYE_Z - 0.6), fov=36)
+
+
+def _g1_char(u):
+    t = u * 119 / FPS
+    walk = t < 1.0     # 最後の2〜3歩で立ち止まる
+    if walk:
+        r, a = couple(t - 1.0, BYE_Z - 0.0)
+        r.hold = a.hold = None
+        return [r, a]
+    turn = smooth((t - 1.0) / 0.6)
+    return _bye_pair(t, rr=dict(yaw=0.45 * turn, mouth_open=0.0),
+                     aa=dict(yaw=-0.45 * turn, look_up=0.1 * turn))
+
+
+def _g2_cam(u):
+    e = smooth(u)
+    return Camera(pos=(0.0, 0.95, BYE_Z + lerp(2.9, 2.6, e)), target=(0, 0.68, BYE_Z - 0.3), fov=34)
+
+
+def _g2_char(u):
+    t = u * 119 / FPS
+    # 2人とも目をそらして、もじもじ（心の声「まだ、帰りたくないな」）
+    return _bye_pair(t, rr=dict(yaw=key(t, [(0, 0.45), (0.8, 0.1)]), look_up=key(t, [(0, 0.0), (0.8, -0.3)]),
+                                head_tilt=0.05 * math.sin(t * 2.0), blush=0.3, tail_wag=0.3 * math.sin(t * 4),
+                                blink=_blink(t, 2.2)),
+                     aa=dict(yaw=key(t, [(0, -0.45), (0.8, -0.1)]), look_up=key(t, [(0, 0.1), (0.8, -0.25)]),
+                             head_tilt=0.12 + 0.04 * math.sin(t * 1.7), blush=0.3, arm_raise=0.6,
+                             x=0.42 + 0.02 * math.sin(t * 3.0)))
+
+
+def _g3_cam(u):
+    e = smooth(u)
+    return Camera(pos=(0.0, 0.9, BYE_Z + lerp(2.8, 2.55, e)), target=(0, 0.62, BYE_Z), fov=34)
+
+
+def _g3_char(u):
+    t = u * 109 / FPS
+    jolt = smooth(t / 0.15)
+    hop = 0.05 * max(0.0, math.sin(min(t, 0.5) * 2 * math.pi))
+    return _bye_pair(t, rr=dict(yaw=0.6 * jolt, look_up=0.05, blush=key(t, [(0, 0.4), (0.4, 0.9)]),
+                                bob=hop, arm_raise=0.8 * jolt, tail_wag=math.sin(t * 14)),
+                     aa=dict(yaw=-0.6 * jolt, look_up=0.08, blush=key(t, [(0, 0.4), (0.4, 0.8)]),
+                             bob=hop, arm_raise=1.0))
+
+
+def _g4_cam(u):
+    t = u * 191 / FPS
+    zc = -1.8 + WALK_V * t
+    return Camera(pos=(0.35, 0.95, zc + 3.4 - 0.4 * smooth(u)), target=(0, 0.78, zc - 0.5), fov=36)
+
+
+def _g4_char(u):
+    t = u * 191 / FPS
+    return couple(t, -1.8,
+                  rr=dict(expression=step(t, [(0, "normal"), (3.4, "happy")]), blush=0.6, yaw=0.3,
+                          tail_wag=0.5 + 0.5 * math.sin(t * 9)),
+                  aa=dict(expression="happy", blush=key(t, [(0, 0.4), (3.0, 0.7)]), yaw=-0.3,
+                          head_tilt=0.08 * math.sin(t * 1.3)))
+
+
+BYE_SHOTS = [
+    Shot("1_arrive", 120, _g1_cam, _g1_char, EVENING, music="romance", lines=[
+        Line(None, "夕暮れの 公園の 入り口", 0.2, 2.2, style="subtitle"),
+        Line("renren", "……着いちゃったね。じゃあ、また明日……", 1.7, 4.8),
+    ]),
+    Shot("2_think", 120, _g2_cam, _g2_char, EVENING, lines=[
+        Line("aiai", "（……まだ、帰りたくないな）", 0.4, 2.9, style="think"),
+        Line("renren", "（……まだ、帰りたくないな）", 2.5, 4.9, style="think"),
+    ]),
+    Shot("3_same", 110, _g3_cam, _g3_char, EVENING, music="flustered", sfx=[(0.05, "shock", 0.8)], lines=[
+        Line(None, "", 0.0, 4.5, style="burst"),
+        Line("renren", "", 0.05, 1.1, style="surprise"), Line("aiai", "", 0.05, 1.1, style="surprise"),
+        Line("aiai", "あのね！ もうちょっと……！", 0.2, 2.4),
+        Line("renren", "あの！ ごめん、あと少しだけ……！", 1.6, 4.5),
+    ]),
+    Shot("4_detour", 192, _g4_cam, _g4_char, DUSK, music="romance", walking=True, lines=[
+        Line("renren", "……あと5分だけ、遠回りしよっか", 0.6, 3.6),
+        Line("aiai", "……うん。えへへ、うれしいな", 3.6, 6.6),
+        Line("renren", "", 5.2, 7.9, style="hearts"), Line("aiai", "", 4.8, 7.9, style="hearts"),
+    ]),
+]
+
+
 SCENES = {"snow": SNOW_SHOTS, "renren": RENREN_SHOTS, "renren_sheet": RENREN_SHEET,
           "aiai_sheet": AIAI_SHEET, "lala_sheet": LALA_SHEET,
           "kokoron_sheet": KOKORON_SHEET, "cast_sheet": CAST_SHEET,
-          "bento": BENTO_SHOTS, "date": DATE_SHOTS, "seasons": SEASON_SHOTS, "warm": WARM_SHOTS}
+          "bento": BENTO_SHOTS, "date": DATE_SHOTS, "seasons": SEASON_SHOTS, "warm": WARM_SHOTS,
+          "bye": BYE_SHOTS}
 
 
 # 作品ごとのBGM（曲調, シード）。曲調の一覧は `python music.py`
 SCENE_MUSIC = {"snow": ("snow", 1), "renren": ("sunny", 1), "bento": ("kitchen", 1),
-               "date": ("romance", 1), "seasons": ("sunny", 1), "warm": ("snow", 2)}
+               "date": ("romance", 1), "seasons": ("sunny", 1), "warm": ("snow", 2), "bye": ("romance", 2)}
 CURRENT = "snow"
 
 
