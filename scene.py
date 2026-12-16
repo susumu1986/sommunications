@@ -78,6 +78,7 @@ class Look:
     wind_dir: tuple = (1.0, 0.3)  # 風の向き (x, z)
     rain: float = 0.0            # 雨の強さ 0〜1（濡れた地面・水たまり・波紋）
     litter: str = None           # 地面に積もるもの: momiji / sakura
+    boxes: tuple = ()            # 家具などの箱：((cx,cy,cz), (半幅x,y,z), (r,g,b), 角の丸み[, 光る])。ベッド・壁・窓など
     ambience: str = None         # 環境音を指定: wind / rain / evening / day / quiet。None は景色から自動
 
 
@@ -1067,16 +1068,123 @@ PUSH_SHOTS = [
 ]
 
 
+# ---------------------------------------------------------------- 四コマ「世界で一番長い10分間」（あいあいちゃん）
+# 夜、れんれんくんにメッセージ → 既読がつかない → 10分後「ピコン！」返信 → ベッドで足をぱたぱた
+
+def _bedroom(wall, bed, sheet, pillow, window=None):
+    b = [((0.0, 1.4, -1.55), (4.0, 1.4, 0.05), wall, 0.0),            # 奥の壁
+         ((0.25, 0.17, -0.35), (0.78, 0.17, 0.95), bed, 0.04),         # ベッドの台
+         ((0.25, 0.4, -0.35), (0.72, 0.08, 0.9), sheet, 0.07),         # マットレス
+         ((0.25, 0.75, -1.3), (0.78, 0.4, 0.05), bed, 0.04),           # ヘッドボード
+         ((0.25, 0.54, -1.0), (0.38, 0.07, 0.16), pillow, 0.07)]       # まくら
+    if window:
+        b.append(((-1.25, 1.45, -1.49), (0.5, 0.42, 0.02), window, 0.01, True))   # 夜の窓（月あかり）
+    return tuple(b)
+
+
+NIGHT_ROOM = Look(sun_dir=(0.45, 0.8, 0.7), sun_col=(0.78, 0.8, 1.0), sky_top=(0.22, 0.24, 0.45),
+                  sky_horizon=(0.32, 0.32, 0.55), fog_col=(0.3, 0.3, 0.5), fog_density=0.02, snow_amount=0,
+                  particle_kind="none", ground_col=(0.5, 0.45, 0.62), ground_amp=0.0, trees=False, snowy=False,
+                  outline=True, toon=0.7, wind=0.0, ambience="quiet",
+                  boxes=_bedroom((0.36, 0.38, 0.62), (0.62, 0.42, 0.28), (0.78, 0.7, 0.9), (0.92, 0.72, 0.85),
+                                 window=(0.25, 0.3, 0.58)))
+PINK_ROOM = Look(sun_dir=(0.45, 0.8, 0.7), sun_col=(1.0, 0.92, 0.94), sky_top=(1.0, 0.85, 0.9),
+                 sky_horizon=(1.0, 0.9, 0.93), fog_col=(1.0, 0.88, 0.92), fog_density=0.02, snow_amount=0,
+                 particle_kind="none", ground_col=(0.95, 0.8, 0.85), ground_amp=0.0, trees=False, snowy=False,
+                 outline=True, toon=0.7, wind=0.0, ambience="quiet",
+                 boxes=_bedroom((1.0, 0.86, 0.9), (0.72, 0.5, 0.34), (1.0, 0.78, 0.86), (1.0, 0.68, 0.8)))
+BED_Y = 0.48   # マットレスの上に座る高さ
+
+
+def _phone_girl(t, **kw):
+    a = aiai(pose="sit", x=0.25, z=-0.2, bob=BED_Y, arm_raise=0.95, props=("phone",), look_up=-0.35,
+             blink=_blink(t, 3.3, 0.6))
+    for k, v in kw.items():
+        setattr(a, k, v)
+    return a
+
+
+def _n_cam(u):
+    e = smooth(u)
+    return Camera(pos=(lerp(0.85, 0.7, e), 1.3, lerp(2.6, 2.35, e)), target=(0.1, 0.9, -0.3), fov=38)
+
+
+def _n1_char(u):
+    t = u * 191 / FPS
+    return _phone_girl(t, head_tilt=0.1 + 0.03 * math.sin(t * 1.3), blush=0.2)
+
+
+def _n2_char(u):
+    t = u * 215 / FPS
+    sigh = smooth((t - 3.4) / 0.4)
+    a = _phone_girl(t, look_up=lerp(-0.1, -0.4, sigh), expression="smug" if t > 3.4 else "normal",
+                    head_tilt=-0.08 * sigh, squash=1 - 0.03 * sigh * (t < 4.4))
+    if 0.6 < t < 1.6:   # ピコン！で顔を上げる
+        a.look_up = -0.05
+        a.blink = 1.0
+    return a
+
+
+def _n3_cam(u):
+    e = smooth(u)
+    return Camera(pos=(lerp(0.6, 0.5, e), 1.15, lerp(1.95, 1.8, e)), target=(0.18, 0.98, -0.25), fov=36)
+
+
+def _n3_char(u):
+    t = u * 124 / FPS
+    joy = smooth((t - 1.1) / 0.25)
+    hop = 0.04 * max(0.0, math.sin((t - 1.1) * 9)) * joy * (t < 2.0)
+    return _phone_girl(t, look_up=lerp(-0.35, 0.05, joy), expression="happy" if t > 1.2 else "normal",
+                       mouth_open=0.6 * joy, blush=0.5 * joy, bob=BED_Y + hop, tail_wag=joy * math.sin(t * 12))
+
+
+def _n4_char(u):
+    t = u * 172 / FPS
+    kick = 0.025 * abs(math.sin(t * 7))          # 足をぱたぱた（体がぽんぽん弾む）
+    return _phone_girl(t, expression="happy", look_up=-0.2, blush=0.8, bob=BED_Y + kick,
+                       squash=1 + kick * 0.6, head_tilt=0.12 * math.sin(t * 1.4), tail_wag=math.sin(t * 9))
+
+
+REPLY_SHOTS = [
+    Shot("1_sent", 192, _n_cam, _n1_char, NIGHT_ROOM, music="lullaby", lines=[
+        Line(None, "夜", 0.0, 7.9, style="caption"),
+        Line(None, "me:明日の遠足、楽しみだね", 0.2, 7.8, style="phone"),
+        Line("aiai", "", 1.6, 7.9, style="sweat"),
+        Line("aiai", "（独り言）送っちゃった……変じゃなかったかな？ しつこいって 思われていないかな……？", 1.6, 7.7),
+    ]),
+    Shot("2_waiting", 216, _n_cam, _n2_char, NIGHT_ROOM, sfx=[(0.6, "pop", 1.0)], lines=[
+        Line(None, "2:00", 0.0, 8.9, style="clock"),
+        Line(None, "ad", 0.6, 3.6, style="phone"), Line(None, "", 0.6, 2.0, style="pikon"),
+        Line("aiai", "はぁ…", 3.5, 4.4),
+        Line("aiai", "……まだ既読つかない。れんれんくん、もう寝ちゃったのかな……。", 4.4, 8.8),
+    ]),
+    Shot("3_reply", 125, _n3_cam, _n3_char, NIGHT_ROOM, music="romance",
+         sfx=[(0.4, "pop", 1.0), (1.15, "sparkle", 0.9)], lines=[
+        Line(None, "10分後", 0.0, 2.2, style="caption"),
+        Line(None, "you:ごめん、今の今まで返信の内容考えてた！ 楽しみすぎて、寝られないかも(笑)", 0.4, 5.2, style="phone"),
+        Line(None, "", 0.4, 1.8, style="pikon"),
+        Line("aiai", "", 1.1, 2.0, style="surprise"), Line(None, "", 1.1, 5.2, style="sparkle"),
+        Line("aiai", "……もう、れんれんくんったらっ！", 2.4, 5.1),
+    ]),
+    Shot("4_happy", 173, _n_cam, _n4_char, PINK_ROOM, sfx=[(0.3, "twinkle", 0.7)], lines=[
+        Line(None, "pink", 0.0, 7.2, style="warm"),
+        Line("aiai", "", 0.2, 7.2, style="hearts"),
+        Line("aiai", "（……世界で一番長い10分間だったけど、世界で一番幸せな返信です♡）", 0.6, 7.0, style="think"),
+    ]),
+]
+
+
 SCENES = {"snow": SNOW_SHOTS, "renren": RENREN_SHOTS, "renren_sheet": RENREN_SHEET,
           "aiai_sheet": AIAI_SHEET, "lala_sheet": LALA_SHEET,
           "kokoron_sheet": KOKORON_SHEET, "cast_sheet": CAST_SHEET,
           "bento": BENTO_SHOTS, "date": DATE_SHOTS, "seasons": SEASON_SHOTS, "warm": WARM_SHOTS,
-          "bye": BYE_SHOTS, "push": PUSH_SHOTS}
+          "bye": BYE_SHOTS, "push": PUSH_SHOTS,
+          "reply": REPLY_SHOTS}
 
 
 # 作品ごとのBGM（曲調, シード）。曲調の一覧は `python music.py`
 SCENE_MUSIC = {"snow": ("snow", 1), "renren": ("sunny", 1), "bento": ("kitchen", 1),
-               "date": ("romance", 1), "seasons": ("sunny", 1), "warm": ("snow", 2), "bye": ("romance", 2), "push": ("mischief", 2)}
+               "date": ("romance", 1), "seasons": ("sunny", 1), "warm": ("snow", 2), "bye": ("romance", 2), "push": ("mischief", 2), "reply": ("lullaby", 1)}
 CURRENT = "snow"
 
 

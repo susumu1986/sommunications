@@ -244,4 +244,5 @@ class Aiai(Renren):
         col[mat == NOSE] = self.NOSE_COL
         if self.c.expression == "smug":
             half_lid(col, h, isEye, self.EYE_C, self.FUR, self.LINE)
+        self.paint_phone(q, mat, col)
         return col
