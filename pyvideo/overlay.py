@@ -334,7 +334,8 @@ def draw_credit(img, names):
     return Image.alpha_composite(out, layer).convert("RGB")
 
 
-EFFECTS = ("shiver", "breath", "glow", "warm", "surprise", "burst", "gloom", "sweat", "tears", "sparkle")   # セリフではない演出（Line の style に指定）
+EFFECTS = ("shiver", "breath", "glow", "warm", "surprise", "burst", "gloom", "sweat", "tears", "sparkle",
+           "phone", "pikon", "caption", "clock")   # セリフではない演出（Line の style に指定）
 
 
 def _fade(t_in, t_out, a=0.3, b=0.4):
@@ -390,13 +391,13 @@ def draw_glow(img, anchor, r, t, k):
     img.paste(Image.fromarray(np.clip(base, 0, 255).astype(np.uint8), "RGBA"))
 
 
-def draw_warm(img, t, k):
+def draw_warm(img, t, k, pink=False):
     """ほっこり：画面全体をあたたかい色に包み、ふわふわの光の玉を浮かべる"""
     W, H = img.size
     base = np.asarray(img).astype(np.float32)
     yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
     vig = np.sqrt(((xx - W / 2) / W) ** 2 + ((yy - H / 2) / H) ** 2)
-    tint = np.array([255, 196, 140], np.float32)
+    tint = np.array([255, 190, 212] if pink else [255, 196, 140], np.float32)
     a = (0.05 + 0.25 * np.clip(vig * 1.6 - 0.3, 0, 1))[..., None] * k
     base[..., :3] = base[..., :3] * (1 - a) + tint * a
     img.paste(Image.fromarray(np.clip(base, 0, 255).astype(np.uint8), "RGBA"))
@@ -410,8 +411,11 @@ def draw_warm(img, t, k):
             continue   # キャラの顔のあたりには置かない
         rr = H * (0.03 + 0.05 * rng.random())
         al = int(110 * k * (0.6 + 0.4 * math.sin(t * 1.5 + i)))
-        d.ellipse((x - rr, y - rr, x + rr, y + rr), fill=(255, 240, 200, al))
-    img.alpha_composite(layer.filter(ImageFilter.GaussianBlur(H / 90)))
+        if pink:   # ピンクのときは、ふんわりハート
+            d.polygon(heart_poly(x, y, rr * 1.2), fill=(255, 150, 180, al + 60))
+        else:
+            d.ellipse((x - rr, y - rr, x + rr, y + rr), fill=(255, 240, 200, al))
+    img.alpha_composite(layer.filter(ImageFilter.GaussianBlur(H / (300 if pink else 90))))
 
 
 def draw_surprise(img, anchor, r, t_in, k):
@@ -525,6 +529,116 @@ def draw_sparkle(img, t, k):
     img.alpha_composite(layer)
 
 
+def draw_phone(img, text, t_in, t_out):
+    """スマホの画面（左側にアップで出る）。text: "me:送った文" / "you:届いた文" / "ad" (広告)"""
+    W, H = img.size
+    k = ease_pop(t_in / 0.35) * min(max(t_out / 0.3, 0.0), 1.0)
+    if k <= 0:
+        return
+    layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    pw, ph = H * 0.44, H * 0.78
+    x0 = W * 0.04 - (1 - k) * pw * 1.2
+    y0 = H * 0.13
+    lw = max(2, int(H / 240))
+    d.rounded_rectangle((x0, y0, x0 + pw, y0 + ph), radius=pw * 0.13, fill=(245, 160, 185, 255), outline=INK, width=lw)
+    sx0, sy0, sx1, sy1 = x0 + pw * 0.06, y0 + ph * 0.06, x0 + pw * 0.94, y0 + ph * 0.94
+    d.rounded_rectangle((sx0, sy0, sx1, sy1), radius=pw * 0.08, fill=(232, 240, 250, 255))
+    d.rounded_rectangle((x0 + pw * 0.38, y0 + ph * 0.018, x0 + pw * 0.62, y0 + ph * 0.035), radius=4, fill=(90, 60, 70, 255))
+    d.rectangle((sx0, sy0 + ph * 0.02, sx1, sy0 + ph * 0.1), fill=(210, 222, 238, 255))
+    f = font(int(H / 30))
+    sw = sx1 - sx0
+    if text.startswith("ad"):
+        d.text((sx0 + sw * 0.42, sy0 + ph * 0.03), "AD", font=font(int(H / 26)), fill=(70, 70, 90, 255))
+        bx0, by0 = sx0 + sw * 0.08, sy0 + ph * 0.16
+        d.rectangle((bx0, by0, sx1 - sw * 0.08, by0 + sw * 0.62), fill=(150, 200, 240, 255))
+        cx, cy, r = (bx0 + sx1 - sw * 0.08) / 2, by0 + sw * 0.33, sw * 0.2   # 広告の柴犬の顔
+        d.polygon([(cx - r * 0.95, cy - r * 0.3), (cx - r * 0.75, cy - r * 1.25), (cx - r * 0.25, cy - r * 0.75)], fill=(222, 140, 60, 255))
+        d.polygon([(cx + r * 0.95, cy - r * 0.3), (cx + r * 0.75, cy - r * 1.25), (cx + r * 0.25, cy - r * 0.75)], fill=(222, 140, 60, 255))
+        d.ellipse((cx - r, cy - r * 0.85, cx + r, cy + r * 0.85), fill=(222, 140, 60, 255), outline=INK, width=lw)
+        d.ellipse((cx - r * 0.55, cy - r * 0.05, cx + r * 0.55, cy + r * 0.8), fill=(255, 240, 220, 255))
+        for s in (-1, 1):
+            d.ellipse((cx + s * r * 0.42 - r * 0.1, cy - r * 0.25, cx + s * r * 0.42 + r * 0.1, cy - r * 0.02), fill=(40, 30, 30, 255))
+        d.ellipse((cx - r * 0.1, cy + r * 0.12, cx + r * 0.1, cy + r * 0.28), fill=(40, 30, 30, 255))
+        lines = wrap("ADは広告です。", 9)
+        y = by0 + sw * 0.7
+        for ln in lines:
+            d.text((bx0 + sw * 0.02, y), ln, font=f, fill=(60, 60, 70, 255))
+            y += H / 26
+    else:
+        who, msg = text.split(":", 1)
+        mine = who == "me"
+        lines = wrap(msg, 9)
+        tw, th_, lh = _text_block(lines, f, int(H / 120))
+        bw, bh = tw + H * 0.05, th_ + H * 0.04
+        by = sy0 + ph * 0.16
+        bx = sx1 - sw * 0.06 - bw if mine else sx0 + sw * 0.06
+        d.rounded_rectangle((bx, by, bx + bw, by + bh), radius=H * 0.025,
+                            fill=(190, 236, 160, 255) if mine else (255, 255, 255, 255), outline=(150, 170, 150, 255), width=1)
+        y = by + H * 0.02
+        for ln in lines:
+            d.text((bx + H * 0.025, y), ln, font=f, fill=(50, 50, 50, 255))
+            y += lh
+    d.rounded_rectangle((sx0 + sw * 0.05, sy1 - ph * 0.08, sx1 - sw * 0.05, sy1 - ph * 0.025), radius=8, fill=(255, 255, 255, 255),
+                        outline=(180, 190, 200, 255))
+    img.alpha_composite(layer)
+
+
+def draw_pikon(img, t_in, k, x=0.27, y=0.16):
+    """「ピコン！」の文字がぽんっと出る"""
+    W, H = img.size
+    s = ease_pop(t_in / 0.25)
+    if s <= 0 or k <= 0:
+        return
+    layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    f = font(int(H / 9 * s))
+    txt = "ピコン！"
+    bx = d.textbbox((0, 0), txt, font=f)
+    cx, cy = W * x, H * y
+    d.text((cx - bx[2] / 2, cy - bx[3] / 2), txt, font=f, fill=(255, 214, 60, int(255 * k)),
+           stroke_width=max(3, int(H / 110)), stroke_fill=(110, 70, 30, int(255 * k)))
+    for j, a in enumerate((-2.4, -1.9, -0.9, -0.4)):   # 振動の線
+        r0, r1 = bx[2] * 0.62, bx[2] * 0.75
+        d.line((cx + r0 * math.cos(a), cy + r0 * math.sin(a) * 0.6, cx + r1 * math.cos(a), cy + r1 * math.sin(a) * 0.6),
+               fill=(110, 70, 30, int(255 * k)), width=max(2, int(H / 200)))
+    img.alpha_composite(layer.rotate(8, center=(cx, cy)))
+
+
+def draw_caption(img, text, k):
+    """左上の四角い説明（「夜」「10分後」）"""
+    W, H = img.size
+    layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    f = font(int(H / 20))
+    bx = d.textbbox((0, 0), text, font=f)
+    x, y, pad = W * 0.03, H * 0.04, H * 0.018
+    d.rectangle((x, y, x + bx[2] + pad * 2, y + bx[3] + pad * 2), fill=(255, 252, 240, int(240 * k)),
+                outline=(*INK, int(255 * k)), width=max(2, int(H / 240)))
+    d.text((x + pad, y + pad), text, font=f, fill=(*INK, int(255 * k)))
+    img.alpha_composite(layer)
+
+
+def draw_clock(img, text, k, t):
+    """壁掛け時計（text="2:00" の形で時刻）"""
+    W, H = img.size
+    layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    cx, cy, r = W * 0.88, H * 0.2, H * 0.11
+    hh, mm = (int(v) for v in text.split(":"))
+    lw = max(2, int(H / 160))
+    d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=(255, 255, 255, int(240 * k)), outline=(150, 60, 80, int(255 * k)), width=lw * 2)
+    for i in range(12):
+        a = i / 12 * 2 * math.pi
+        d.line((cx + r * 0.78 * math.sin(a), cy - r * 0.78 * math.cos(a), cx + r * 0.88 * math.sin(a), cy - r * 0.88 * math.cos(a)),
+               fill=(*INK, int(255 * k)), width=lw)
+    m = mm + t / 6   # 長い針がゆっくり進む
+    for ang, ln_, w_ in (((hh % 12 + m / 60) / 12, 0.5, lw * 2), (m / 60, 0.75, lw)):
+        a = ang * 2 * math.pi
+        d.line((cx, cy, cx + r * ln_ * math.sin(a), cy - r * ln_ * math.cos(a)), fill=(*INK, int(255 * k)), width=w_)
+    img.alpha_composite(layer)
+
+
 def draw_effects(out, lines, heads, t_local):
     for ln in lines:
         if ln.style not in EFFECTS:
@@ -532,7 +646,19 @@ def draw_effects(out, lines, heads, t_local):
         t_in, t_out = t_local - ln.start, ln.end - t_local
         k = _fade(t_in, t_out)
         if ln.style == "warm":
-            draw_warm(out, t_local, k)
+            draw_warm(out, t_local, k, pink=ln.text == "pink")
+            continue
+        if ln.style == "phone":
+            draw_phone(out, ln.text, t_in, t_out)
+            continue
+        if ln.style == "pikon":
+            draw_pikon(out, t_in, k)
+            continue
+        if ln.style == "caption":
+            draw_caption(out, ln.text, k)
+            continue
+        if ln.style == "clock":
+            draw_clock(out, ln.text, k, t_local)
             continue
         if ln.style == "burst":
             draw_burst(out, t_local, k)
@@ -571,12 +697,16 @@ def compose(img, shot, u, t_local):
     heads = head_positions(shot, u, W, H)
     avoid = [(face_rect(a, r), 0.25) for a, r in heads.values()]   # 顔は隠さない
     # 演出は先に（光・色 → その上に吹き出し）。glow と warm は下に敷く
-    order = {"warm": 0, "burst": 0, "sparkle": 0, "glow": 1}
+    order = {"warm": 0, "burst": 0, "sparkle": 0, "clock": 0, "glow": 1, "phone": 3, "pikon": 4, "caption": 4}
     draw_effects(out, sorted(lines, key=lambda l: order.get(l.style, 2)), heads, t_local)
     for ln in lines:   # もやもや雲の上には吹き出しを置かない
         if ln.style == "gloom" and ln.speaker in heads:
             (x, y), r = heads[ln.speaker]
             avoid.append(((x - r * 1.0, y - r * 2.1, x + r * 0.7, y - r * 0.8), 0.25))
+        if ln.style == "clock":
+            avoid.append(((W * 0.88 - H * 0.13, H * 0.06, W, H * 0.34), 0.25))
+        if ln.style == "phone":   # スマホの画面にも吹き出しをかぶせない
+            avoid.append(((W * 0.02, H * 0.1, W * 0.04 + H * 0.46, H * 0.93), 0.25))
     row = 0
     for ln in sorted(lines, key=lambda l: l.start):
         if ln.style in EFFECTS:

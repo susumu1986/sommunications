@@ -13,6 +13,9 @@ F = np.float32
 # マテリアルID（renderer側のIDと重ならない番号）
 HEAD, EAR, BODY, ARM, LEG, FOOT, TAIL, EYE, NOSE = range(20, 29)
 BOW = 35  # 蝶ネクタイ（props=("bowtie",)）
+PHONE = 36  # スマホ（props=("phone",)。おすわりで arm_raise≈1 のとき両手で持つ）
+PHONE_CASE = np.array((0.96, 0.62, 0.72), F)
+PHONE_SCREEN = np.array((0.80, 0.93, 1.0), F)
 MOUTH_DARK = np.array((0.55, 0.18, 0.16), F)
 TONGUE = np.array((0.98, 0.55, 0.55), F)
 BOW_COL = np.array((0.22, 0.22, 0.28), F)
@@ -174,6 +177,8 @@ class Renren:
         self.sq = c.squash
         if "bowtie" in c.props:
             self.mats = self.outline_mats = tuple(self.mats) + (BOW,)
+        if "phone" in c.props:
+            self.mats = self.outline_mats = tuple(self.mats) + (PHONE,)
         self.L = layout(c)
         self.center = self.o + self.up * (0.55 + 0.1 * (c.pose == "stand")) * self.S * c.squash
         self.bound = 0.8 * self.S
@@ -264,10 +269,40 @@ class Renren:
         if "bowtie" in self.c.props:
             parts.append(self.bowtie(self.head_local(q)))
             mats.append(BOW)
+        if "phone" in self.c.props:
+            parts.append(self.phone(q)[0])
+            mats.append(PHONE)
         dd = np.stack(parts, 0)
         which = dd.argmin(0)
         mat = np.choose(which, mats)
         return dd.min(0) * self.dist_scale(), mat
+
+    PHONE_AT = (0.0, 0.43, 0.25)   # おすわり・両手の間
+    PHONE_TILT = 0.65               # 画面を顔のほうへ傾ける（ラジアン）
+
+    def phone(self, q):
+        """両手で持つスマホ。(距離, 画面側の局所座標) を返す。"""
+        v = q - np.array(self.PHONE_AT, F)
+        ca, sa = math.cos(self.PHONE_TILT), math.sin(self.PHONE_TILT)
+        y = v[:, 1] * ca - v[:, 2] * sa
+        z = v[:, 1] * sa + v[:, 2] * ca
+        x = v[:, 0]
+        b = (0.05, 0.095, 0.008)
+        r = 0.012
+        qx, qy, qz = np.abs(x) - b[0] + r, np.abs(y) - b[1] + r, np.abs(z) - b[2]
+        out = np.sqrt(np.maximum(qx, 0) ** 2 + np.maximum(qy, 0) ** 2 + np.maximum(qz, 0) ** 2)
+        d = out + np.minimum(np.maximum(qx, np.maximum(qy, qz)), 0) - r * 0.4
+        return d, np.stack([x, y, z], -1)
+
+    def paint_phone(self, q, mat, col):
+        sel = mat == PHONE
+        if not sel.any():
+            return
+        _, l = self.phone(q[sel])
+        screen = (l[:, 2] < -0.004) & (np.abs(l[:, 0]) < 0.042) & (np.abs(l[:, 1]) < 0.085)
+        c = np.tile(PHONE_CASE, (sel.sum(), 1))
+        c[screen] = PHONE_SCREEN
+        col[sel] = c
 
     def bowtie(self, h):
         """あごの下の蝶ネクタイ（舞台用）。"""
@@ -384,6 +419,7 @@ class Renren:
             paint(sel & spark, (1.0, 0.85, 0.5))
         col[mat == NOSE] = NOSE_COL
         col[mat == BOW] = BOW_COL
+        self.paint_phone(q, mat, col)
         if self.c.expression == "smug":
             half_lid(col, h, mat == EYE, EYE_C, ORANGE, LINE)
         # 鼻のツヤ

@@ -15,6 +15,7 @@ F = np.float32
 # マテリアルID
 GROUND, BODY, EYE, SCARF, TREE, TRUNK, CHEEK = 1, 2, 3, 4, 5, 6, 7
 LAMP_POST, LAMP_GLOW, BENCH = 8, 9, 10
+BOX0 = 50   # Look.boxes の i 番目は BOX0 + i
 ALBEDO = {
     GROUND: (0.92, 0.94, 0.98),
     BODY: (0.97, 0.93, 0.86),
@@ -241,7 +242,8 @@ class World:
                       for c in chars if c.visible]
         self.char = self.chars[0] if self.chars else None
         self.char_mats = sorted({m for c in self.chars for m in c.mats})
-        self.outline_mats = sorted({m for c in self.chars for m in c.outline_mats})
+        self.box_mats = [BOX0 + i for i in range(len(look.boxes))]
+        self.outline_mats = sorted({m for c in self.chars for m in c.outline_mats} | set(self.box_mats))
 
     def char_sdf(self, c, p):
         cdist = length(p - c.center) - c.bound
@@ -285,6 +287,11 @@ class World:
             for dd, mm in ((post, LAMP_POST), (glow, LAMP_GLOW), (bench, BENCH)):
                 mat = np.where(dd < d, mm, mat)
                 d = np.minimum(d, dd)
+        for i, b in enumerate(self.look.boxes):   # 家具（ベッド・壁・窓）
+            (cx, cy, cz), half, _, rr = b[:4]
+            dd = sd_box(p[:, 0] - cx, p[:, 1] - cy, p[:, 2] - cz, [hh - rr for hh in half]) - rr
+            mat = np.where(dd < d, BOX0 + i, mat)
+            d = np.minimum(d, dd)
         for c in self.chars:
             # 遠くの点はバウンディング球の距離で済ませる（高速化）
             cd, cm = self.char_sdf(c, p)
@@ -547,6 +554,8 @@ def render_frame(shot, u, time_s, w, h, max_steps=110):
             alb[mat == m] = c
         alb[mat == GROUND] = look.ground_col
         alb[mat == TREE] = look.tree_col
+        for i, b in enumerate(look.boxes):
+            alb[mat == BOX0 + i] = b[2]
         gsel = mat == GROUND
         sub = alb[gsel]
         glint = nature.paint_ground(p[gsel], sub, look, time_s, cam=ro)   # 草のムラ・風の波・落ち葉・濡れ
@@ -601,6 +610,9 @@ def render_frame(shot, u, time_s, w, h, max_steps=110):
         c = alb * light
         # 街灯の灯りは自分で光る
         c[mat == LAMP_GLOW] = np.array((2.2, 1.6, 0.85), F)
+        for i, b in enumerate(look.boxes):   # 光る箱（窓の月明かりなど）
+            if len(b) > 4 and b[4]:
+                c[mat == BOX0 + i] = np.array(b[2], F) * 1.4
         if glint is not None:   # 雪のきらめき
             gi = np.nonzero(gsel)[0]
             c[gi] += (glint * shadow[gi])[:, None] * np.array(look.sun_col, F)
