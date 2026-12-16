@@ -220,7 +220,7 @@ def build(path, seed=3, music_override=None, music_seed=None):
             for s in scene.SHOTS:
                 for ln in s.lines:
                     if ln.speaker in voice.VOICES and ln.text and ln.style != "hearts":
-                        x, _ = voice.synth(ln.speaker, ln.text, ln.style == "think")
+                        x, _ = voice.synth(ln.speaker, ln.text, (getattr(ln, "voice", None) or ln.style == "think"))
                         a = int((start / scene.FPS + ln.start) * SR)
                         e = min(a + len(x), n)
                         voice_track[a:e] += x[:e - a] * (0.55 if ln.style == "think" else 1.0)

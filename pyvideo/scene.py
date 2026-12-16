@@ -92,6 +92,7 @@ class Line:
     start: float
     end: float
     style: str = "bubble"
+    voice: str = None    # 声の種類（VOICEVOX のスタイル名。例: れんれん "びくびく" = 震え声）
 
 
 @dataclass
@@ -971,16 +972,111 @@ BYE_SHOTS = [
 ]
 
 
+# ---------------------------------------------------------------- 四コマ「グイッと強引に」（ララちゃんの恋愛指南）
+# モジモジするれんれん → ララが耳打ち「グイッと強引に誘ってみるのよ♡」→ 震え声で練習 → 「『お願い』になってるわよ〜♡」
+
+ROOM = Look(sun_dir=(0.35, 0.75, 0.6), sun_col=(1.0, 0.95, 0.86), sky_top=(1.0, 0.93, 0.8),
+            sky_horizon=(1.0, 0.95, 0.86), fog_col=(1.0, 0.94, 0.84), fog_density=0.05, snow_amount=0,
+            particle_kind="none", ground_col=(0.86, 0.72, 0.52), ground_amp=0.0, trees=False, snowy=False,
+            outline=True, toon=0.65, wind=0.0, ambience="quiet")
+
+
+def _p1_cam(u):
+    e = smooth(u)
+    return Camera(pos=(lerp(0.3, 0.1, e), 1.05, lerp(3.6, 3.2, e)), target=(0.05, 0.55, 0), fov=36)
+
+
+def _p1_char(u):
+    t = u * 163 / FPS
+    r = renren(x=-0.5, z=0.1, yaw=0.25, expression="smug", look_up=-0.4, head_tilt=0.06 * math.sin(t * 0.9),
+               tail_wag=0.0, squash=0.97)                       # しょんぼり目を閉じて、うつむく
+    la = lala(x=0.55, z=-0.05, yaw=-0.45, pose="stand", expression="smug", head_tilt=-0.12,
+              tail_wag=0.5 + 0.5 * math.sin(t * 2.5), blink=_blink(t, 3.4))
+    return [r, la]
+
+
+def _p2_cam(u):
+    e = smooth(u)
+    return Camera(pos=(lerp(0.15, 0.3, e), 0.82, lerp(2.4, 2.15, e)), target=(0.12, 0.62, 0), fov=32)
+
+
+def _p2_char(u):
+    t = u * 199 / FPS
+    jolt = smooth((t - 0.3) / 0.15)
+    r = renren(x=-0.18, z=0.1, yaw=0.12, blink=_blink(t, 2.4), look_up=0.05,
+               blush=key(t, [(0, 0.3), (1.2, 0.8), (4.0, 1.0)]), bob=0.03 * jolt * max(0.0, math.sin(min(t - 0.3, 0.5) * 6.3)),
+               tail_wag=0.6 * math.sin(t * 15) * jolt, head_tilt=0.04 * math.sin(t * 11))
+    la = lala(x=0.42, z=-0.12, yaw=-0.6, pose="stand", expression="normal", head_tilt=-0.25, look_up=-0.1,
+              arm_raise=1.0, tail_wag=0.5 + 0.5 * math.sin(t * 2.0), blink=_blink(t, 3.2, 0.7))
+    return [r, la]
+
+
+def _p3_cam(u):
+    e = smooth(u)
+    return Camera(pos=(lerp(0.35, 0.2, e), 0.78, lerp(2.1, 1.85, e)), target=(0.05, 0.66, 0), fov=34)
+
+
+def _p3_char(u):
+    t = u * 153 / FPS
+    point = smooth((t - 0.3) / 0.3)
+    r = renren(x=0.0, z=0.0, yaw=0.15, pose="stand", blush=0.7, look_up=0.1, blink=_blink(t, 2.0),
+               tail_wag=0.3 * math.sin(t * 20))
+    _shiver(r, t, 0.5)
+    if point > 0.05:   # 前をビシッと指さす（でも震えている）
+        reach(r, lerp(0.2, 0.42, point), lerp(0.32, 0.55, point), lerp(0.1, 0.5, point) + 0.01 * math.sin(t * 50))
+    return r
+
+
+def _p4_cam(u):
+    e = smooth(u)
+    return Camera(pos=(lerp(-0.25, -0.1, e), 0.95, lerp(3.5, 3.2, e)), target=(0.15, 0.6, -0.3), fov=36)
+
+
+def _p4_char(u):
+    t = u * 335 / FPS
+    laugh = 0.04 * abs(math.sin(t * 9)) * smooth((t - 4.8) / 0.4)
+    la = lala(x=-0.45, z=1.0, yaw=0.25, pose="stand", expression="happy", mouth_open=0.8, arm_raise=1.0,
+              bob=laugh, squash=1 + laugh, head_tilt=0.1 * math.sin(t * 2.2), tail_wag=0.5 + 0.5 * math.sin(t * 5))
+    r = renren(x=0.95, z=-1.7, yaw=-0.3, blush=0.6, blink=_blink(t, 2.2), tail_wag=0.2 * math.sin(t * 18))
+    _shiver(r, t, 2.0)
+    return [la, r]
+
+
+PUSH_SHOTS = [
+    Shot("1_mojimoji", 164, _p1_cam, _p1_char, ROOM, music="mischief", lines=[
+        Line("renren", "", 0.0, 6.8, style="gloom"),
+        Line("lala", "", 0.3, 1.2, style="surprise"),
+        Line("lala", "れんれん、またモジモジしてるの〜？ じれったいわねぇ", 0.6, 6.6),
+    ]),
+    Shot("2_whisper", 200, _p2_cam, _p2_char, ROOM, sfx=[(0.3, "shock", 0.6)], lines=[
+        Line(None, "", 0.0, 8.3, style="sparkle"),
+        Line("renren", "", 0.4, 8.3, style="sweat"),
+        Line("lala", "いい？ あいあいには たまには グイッと強引に 誘ってみるのよ♡", 0.5, 8.1),
+    ]),
+    Shot("3_practice", 154, _p3_cam, _p3_char, ROOM, music="flustered", sfx=[(0.3, "whoosh", 0.5)], lines=[
+        Line("renren", "", 0.0, 6.4, style="shiver"), Line("renren", "", 0.2, 6.4, style="sweat"),
+        Line("renren", "……あ、あいあいちゃん！ 明日、絶対に僕と 出かけるんだぞ……！", 0.5, 6.2, voice="びくびく"),
+    ]),
+    Shot("4_onegai", 336, _p4_cam, _p4_char, ROOM, music="mischief", lines=[
+        Line("renren", "", 0.0, 14.0, style="shiver"), Line("renren", "", 0.0, 14.0, style="sweat"),
+        Line("renren", "……あ、ありあいちゃん！ 明日、絶対に僕と 出かけるんだぞ……！（震え声）", 0.3, 5.6,
+             voice="びくびく"),
+        Line("lala", "", 4.8, 14.0, style="tears"),
+        Line("lala", "ふふっ、今のじゃ『命令』じゃなくて『お願い』になっちゃってるわよ〜♡", 5.9, 14.0),
+    ]),
+]
+
+
 SCENES = {"snow": SNOW_SHOTS, "renren": RENREN_SHOTS, "renren_sheet": RENREN_SHEET,
           "aiai_sheet": AIAI_SHEET, "lala_sheet": LALA_SHEET,
           "kokoron_sheet": KOKORON_SHEET, "cast_sheet": CAST_SHEET,
           "bento": BENTO_SHOTS, "date": DATE_SHOTS, "seasons": SEASON_SHOTS, "warm": WARM_SHOTS,
-          "bye": BYE_SHOTS}
+          "bye": BYE_SHOTS, "push": PUSH_SHOTS}
 
 
 # 作品ごとのBGM（曲調, シード）。曲調の一覧は `python music.py`
 SCENE_MUSIC = {"snow": ("snow", 1), "renren": ("sunny", 1), "bento": ("kitchen", 1),
-               "date": ("romance", 1), "seasons": ("sunny", 1), "warm": ("snow", 2), "bye": ("romance", 2)}
+               "date": ("romance", 1), "seasons": ("sunny", 1), "warm": ("snow", 2), "bye": ("romance", 2), "push": ("mischief", 2)}
 CURRENT = "snow"
 
 
@@ -1007,7 +1103,7 @@ def fit_to_voice(shots, pad=0.35):
         f = 1.0
         for ln in s.lines:
             if ln.speaker in voice.VOICES and ln.text and ln.style != "hearts":
-                x, _ = voice.synth(ln.speaker, ln.text, ln.style == "think")
+                x, _ = voice.synth(ln.speaker, ln.text, (getattr(ln, "voice", None) or ln.style == "think"))
                 f = max(f, (len(x) / voice.SR + pad) / max(ln.end - ln.start, 0.1))
         lines = [dataclasses.replace(ln, start=ln.start * f, end=ln.end * f) for ln in s.lines]
         sfx = [(t * f, *rest) for t, *rest in s.sfx]

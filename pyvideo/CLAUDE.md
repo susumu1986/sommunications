@@ -17,5 +17,6 @@
 - キャラのテーマ曲：れんれん=sunny、あいあい=kitchen、ララ=mischief、こころん=healing。照れ・あたふた=flustered、デート=romance。
 - **効果音**: `sfx.py`（pop / poyon / twinkle / boing / whoosh / sparkle / shock、すべて合成）。吹き出し=pop、心の声=poyon、ハート=twinkle が自動で鳴る。任意の場所は `Shot(..., sfx=[(秒, "boing")])`。試聴は `python sfx.py`。
 - **声（VOICEVOX）**: `voice.py`。`python voice.py setup` で音声モデルを入れる（利用規約への同意はユーザー本人が行う。Claudeが代わりに同意しない）。入っていれば、セリフを読み上げ・声の大きさで口パク・BGMを下げる・最後に「VOICEVOX:話者名」のクレジットを自動で入れる。キャラと話者の対応は `voice.VOICES`。入っていなければ従来どおり字幕のみ。声がセリフの表示時間に収まらない作品は `--scene <名前>_voice`（例: date_voice）で、声の長さに合わせてカットを自動で伸ばした声つき版を作る。音声データは /home/user/voicevox/core（ユーザーは無料分の利用規約に同意済み）。
-- **演出（Line の style）**: shiver（ぶるぶる青線）/ breath（白い息）/ glow（ぽかぽかオーラ）/ warm（画面全体をあたたかく）/ surprise（はっ！の線）/ hearts。文言は "" にする。見本は `WARM_SHOTS`（`--scene warm`、四コマ「こころんくんは あったかい」）。
+- **演出（Line の style）**: shiver（ぶるぶる青線）/ breath（白い息）/ glow（ぽかぽかオーラ）/ warm（画面全体をあたたかく）/ surprise（はっ！の線）/ burst（ドキッ！の集中線）/ gloom（どんより雲）/ sweat（汗）/ tears（笑い泣き）/ sparkle（きらきら）/ hearts。文言は "" にする。見本は `WARM_SHOTS`（`--scene warm`、四コマ「こころんくんは あったかい」）。
 - だきつく・さわる：`scene.reach(キャラ, x, y, z)` で片腕の手先をワールド座標へ。環境音は `Look(ambience="quiet")` などで指定できる。
+- 声の種類をセリフごとに変える：`Line(..., voice="びくびく")`（VOICEVOX のスタイル名。れんれんの震え声=びくびく）。セリフ中の（震え声）（小声）は読み上げない。
