@@ -272,10 +272,16 @@ class Renren:
         if "phone" in self.c.props:
             parts.append(self.phone(q)[0])
             mats.append(PHONE)
+        for d_, m_ in self.extras(q):   # 継承したキャラの小物（サンタ帽・マフラーなど）
+            parts.append(d_)
+            mats.append(m_)
         dd = np.stack(parts, 0)
         which = dd.argmin(0)
         mat = np.choose(which, mats)
         return dd.min(0) * self.dist_scale(), mat
+
+    def extras(self, q):
+        return []
 
     PHONE_AT = (0.0, 0.43, 0.25)   # おすわり・両手の間
     PHONE_TILT = 0.65               # 画面を顔のほうへ傾ける（ラジアン）

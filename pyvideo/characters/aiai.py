@@ -33,6 +33,9 @@ EYE_C, EYE_R = (0.115, 0.67, 0.225), (0.055, 0.066, 0.03)
 NOSE_C, NOSE_R = (0.0, 0.628, 0.268), (0.028, 0.019, 0.02)
 BLUSH_C = (0.18, 0.585)
 HEAD_PIVOT = (0.0, 0.46, 0.0)
+SANTA, TRIM, MUFFLER = 37, 38, 39      # 小物：サンタ帽（props "santa_hat"）・マフラー（props "scarf"）
+SANTA_COL = np.array((0.82, 0.08, 0.14), F)
+MUFFLER_COL = np.array((0.95, 0.45, 0.6), F)
 POM_R = 0.085
 
 
@@ -110,6 +113,28 @@ class Aiai(Renren):
         self.L = self.layout(c)
         self.center = self.o + self.up * (0.6 + 0.1 * (c.pose == "stand")) * self.S * c.squash
         self.bound = 0.9 * self.S
+        extra = ()
+        if "santa_hat" in c.props:
+            extra += (SANTA, TRIM)
+        if "scarf" in c.props:
+            extra += (MUFFLER,)
+        if extra:
+            self.mats = self.outline_mats = tuple(self.mats) + extra
+
+    def extras(self, q):
+        out = []
+        if "santa_hat" in self.c.props:   # 頭の上、耳のあいだに小さなサンタ帽
+            h = self.head_local(q)
+            cone, _ = round_cone(h, (-0.02, 0.9, -0.01), (-0.17, 1.12, -0.05), 0.13, 0.03)
+            brim = ellipsoid(h, (-0.02, 0.9, -0.01), (0.15, 0.045, 0.14))
+            pom = _len(h - np.array((-0.19, 1.14, -0.055), F)) - 0.045
+            out += [(cone, SANTA), (np.minimum(brim, pom), TRIM)]
+        if "scarf" in self.c.props:       # 首にマフラー（前に端がたれる）
+            v = q - np.array((0.0, self.L["head_off"] + 0.45, 0.0), F)
+            ring = np.sqrt((np.sqrt(v[:, 0] ** 2 + (v[:, 2] * 1.05) ** 2) - 0.19) ** 2 + (v[:, 1] * 1.3) ** 2) - 0.055
+            tail, _ = round_cone(q, (0.1, self.L["head_off"] + 0.43, 0.16), (0.15, self.L["head_off"] + 0.25, 0.2), 0.045, 0.04)
+            out.append((smin(ring, tail, 0.03), MUFFLER))
+        return out
 
     def head_local(self, q):
         piv = np.array(self.HEAD_PIVOT, F)
@@ -244,5 +269,8 @@ class Aiai(Renren):
         col[mat == NOSE] = self.NOSE_COL
         if self.c.expression == "smug":
             half_lid(col, h, isEye, self.EYE_C, self.FUR, self.LINE)
+        col[mat == SANTA] = SANTA_COL
+        col[mat == TRIM] = self.WHITE
+        col[mat == MUFFLER] = MUFFLER_COL
         self.paint_phone(q, mat, col)
         return col

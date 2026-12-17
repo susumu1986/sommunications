@@ -78,7 +78,8 @@ class Look:
     wind_dir: tuple = (1.0, 0.3)  # 風の向き (x, z)
     rain: float = 0.0            # 雨の強さ 0〜1（濡れた地面・水たまり・波紋）
     litter: str = None           # 地面に積もるもの: momiji / sakura
-    boxes: tuple = ()            # 家具などの箱：((cx,cy,cz), (半幅x,y,z), (r,g,b), 角の丸み[, 光る])。ベッド・壁・窓など
+    boxes: tuple = ()            # 家具などの箱：((cx,cy,cz), (半幅x,y,z), (r,g,b), 角の丸み[, 光る[, 形]])。形 "cyl"=縦の円柱(半径=半幅x) / "ball"
+    stars: float = 0.0           # 夜空の星（0〜1）
     ambience: str = None         # 環境音を指定: wind / rain / evening / day / quiet。None は景色から自動
 
 
@@ -1174,17 +1175,113 @@ REPLY_SHOTS = [
 ]
 
 
+# ---------------------------------------------------------------- 「雪の夜のひとりライブ」（縦動画 720x1280）
+# 雪原の夜、赤いスツールに座ったサンタ帽のあいあいちゃんが、マイクの前でゆらゆら歌う
+
+STOOL_Y = 0.8   # スツールの座面の高さ
+MIC_Z = 0.46
+
+
+def _stage(mic=True):
+    b = [((0.0, STOOL_Y - 0.05, 0.0), (0.32, 0.055, 0.0), (0.72, 0.1, 0.14), 0.03, False, "cyl"),   # 座面（赤）
+         ((0.0, (STOOL_Y - 0.1) / 2, 0.0), (0.035, (STOOL_Y - 0.1) / 2, 0.0), (0.92, 0.92, 0.9), 0.01, False, "cyl"),
+         ((0.0, 0.32, 0.0), (0.2, 0.015, 0.0), (0.9, 0.9, 0.88), 0.01, False, "cyl"),            # 足かけリング
+         ((0.0, 0.02, 0.0), (0.24, 0.02, 0.0), (0.88, 0.88, 0.86), 0.01, False, "cyl")]          # 台座
+    if mic:
+        top = 1.28
+        b += [((0.0, top / 2, MIC_Z + 0.2), (0.016, top / 2, 0.0), (0.08, 0.08, 0.1), 0.005, False, "cyl"),
+              ((0.0, 0.015, MIC_Z + 0.2), (0.16, 0.015, 0.0), (0.08, 0.08, 0.1), 0.005, False, "cyl"),
+              ((0.0, top, MIC_Z + 0.1), (0.013, 0.013, 0.1), (0.08, 0.08, 0.1), 0.006),           # ブーム
+              ((0.0, top + 0.01, MIC_Z - 0.02), (0.034, 0.034, 0.07), (0.16, 0.16, 0.18), 0.0, False, "ball")]
+    return tuple(b)
+
+
+SNOW_NIGHT = Look(sun_dir=(0.35, 0.55, 0.75), sun_col=(0.66, 0.72, 0.95), sky_top=(0.05, 0.09, 0.26),
+                  sky_horizon=(0.3, 0.38, 0.58), fog_col=(0.3, 0.37, 0.55), fog_density=0.03, snow_amount=1500,
+                  particle_kind="snow", ground_col=(0.86, 0.9, 1.0), ground_amp=0.4, trees=True,
+                  tree_col=(0.05, 0.09, 0.13), snowy=True, outline=True, toon=0.65, wind=0.15, stars=0.9,
+                  boxes=_stage())
+SNOW_DUSK = Look(sun_dir=(-0.2, 0.08, -0.97), sun_col=(1.0, 0.7, 0.55), sky_top=(0.16, 0.18, 0.42),
+                 sky_horizon=(0.92, 0.7, 0.58), fog_col=(0.62, 0.6, 0.72), fog_density=0.02, snow_amount=800,
+                 particle_kind="snow", ground_col=(0.92, 0.93, 1.0), ground_amp=0.3, trees=False, snowy=True,
+                 outline=True, toon=0.65, wind=0.1, stars=0.6, boxes=_stage())
+
+BEAT = 60 / 84   # 曲のテンポ（ゆったり）
+
+
+def _singer(t, sing=True, **kw):
+    sway = math.sin(t * math.pi / BEAT / 2)
+    mouth = (0.25 + 0.45 * abs(math.sin(t * math.pi / BEAT))) if sing else 0.0
+    a = aiai(pose="sit", bob=STOOL_Y, arm_raise=0.25, props=("santa_hat", "scarf"), expression="happy" if sing else "normal",
+             mouth_open=mouth, head_tilt=0.12 * sway, blush=0.35, tail_wag=0.5 * sway, blink=_blink(t, 3.1))
+    for k, v in kw.items():
+        setattr(a, k, v)
+    return a
+
+
+def _s_wide_cam(u):
+    e = smooth(u)
+    return Camera(pos=(0.0, lerp(2.2, 1.9, e), lerp(7.5, 6.6, e)), target=(0, 1.0, 0), fov=42)
+
+
+def _s_side_cam(u):
+    e = smooth(u)
+    return Camera(pos=(lerp(-3.0, -2.7, e), 0.7, 1.2), target=(0, 1.05, 0.1), fov=40)
+
+
+def _s_close_cam(u):
+    e = smooth(u)
+    return Camera(pos=(lerp(0.35, 0.15, e), 1.5, lerp(2.8, 2.5, e)), target=(0, 1.25, 0), fov=36)
+
+
+def _s_right_cam(u):
+    e = smooth(u)
+    return Camera(pos=(lerp(4.6, 4.2, e), 1.6, lerp(3.4, 3.0, e)), target=(0, 1.0, 0), fov=40)
+
+
+def _s_dusk_cam(u):
+    e = smooth(u)
+    return Camera(pos=(lerp(-1.0, -0.6, e), 1.3, lerp(5.8, 5.2, e)), target=(0, 1.0, 0), fov=40)
+
+
+def _s_back_cam(u):
+    e = smooth(u)
+    return Camera(pos=(lerp(-0.6, -0.3, e), 0.9, lerp(-2.2, -2.0, e)), target=(0, 1.15, 0.2), fov=40)
+
+
+def _sing(frames, quiet_until=0.0):
+    def f(u):
+        t = u * (frames - 1) / FPS
+        return _singer(t, sing=t >= quiet_until)
+    return f
+
+
+SING_SHOTS = [
+    Shot("1_wide", 84, _s_wide_cam, _sing(84, 0.8), SNOW_NIGHT, music="snow", lines=[
+        Line("aiai", "", 0.8, 3.5, style="notes")]),
+    Shot("2_side", 48, _s_side_cam, _sing(48), SNOW_NIGHT),
+    Shot("3_close", 84, _s_close_cam, _sing(84), SNOW_NIGHT, lines=[
+        Line("aiai", "", 0.0, 3.5, style="notes")]),
+    Shot("4_right", 60, _s_right_cam, _sing(60), SNOW_NIGHT),
+    Shot("5_dusk", 48, _s_dusk_cam, _sing(48), SNOW_DUSK, lines=[
+        Line("aiai", "", 0.0, 2.0, style="notes")]),
+    Shot("6_back", 36, _s_back_cam, _sing(36), SNOW_DUSK),
+    Shot("7_close", 72, _s_close_cam, _sing(72), SNOW_NIGHT, sfx=[(2.0, "sparkle", 0.6)], lines=[
+        Line("aiai", "", 0.0, 2.8, style="notes"), Line("aiai", "", 1.8, 3.0, style="hearts")]),
+]
+
+
 SCENES = {"snow": SNOW_SHOTS, "renren": RENREN_SHOTS, "renren_sheet": RENREN_SHEET,
           "aiai_sheet": AIAI_SHEET, "lala_sheet": LALA_SHEET,
           "kokoron_sheet": KOKORON_SHEET, "cast_sheet": CAST_SHEET,
           "bento": BENTO_SHOTS, "date": DATE_SHOTS, "seasons": SEASON_SHOTS, "warm": WARM_SHOTS,
           "bye": BYE_SHOTS, "push": PUSH_SHOTS,
-          "reply": REPLY_SHOTS}
+          "reply": REPLY_SHOTS, "sing": SING_SHOTS}
 
 
 # 作品ごとのBGM（曲調, シード）。曲調の一覧は `python music.py`
 SCENE_MUSIC = {"snow": ("snow", 1), "renren": ("sunny", 1), "bento": ("kitchen", 1),
-               "date": ("romance", 1), "seasons": ("sunny", 1), "warm": ("snow", 2), "bye": ("romance", 2), "push": ("mischief", 2), "reply": ("lullaby", 1)}
+               "date": ("romance", 1), "seasons": ("sunny", 1), "warm": ("snow", 2), "bye": ("romance", 2), "push": ("mischief", 2), "reply": ("lullaby", 1), "sing": ("snow", 3)}
 CURRENT = "snow"
 
 
