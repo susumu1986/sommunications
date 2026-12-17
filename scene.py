@@ -1822,17 +1822,171 @@ HINATA_SHOTS = [
     ]),
 ]
 
+# ---------------------------------------------------------------- 四コマ「本日限定の誘惑」（あいあいちゃん × ララちゃん）
+# ダイエット中のあいあいちゃん → ララちゃんが限定ケーキ → 「一口ならカロリー半分」→ おいしい（でも罪悪感）
+
+TABLE_Y = 0.3    # テーブルの天板の高さ
+SEAT_Y = 0.1     # いすに座る高さ
+TBL_Z = 0.5
+
+
+def _cake(x, z):
+    y = TABLE_Y + 0.02
+    b = [((x, y, z), (0.2, 0.01, 0), (1.0, 1.0, 1.0), 0.008, False, "cyl"),                 # お皿
+         ((x, y + 0.045, z), (0.13, 0.035, 0), (1.0, 0.82, 0.48), 0.01, False, "cyl"),     # スポンジ
+         ((x, y + 0.088, z), (0.135, 0.012, 0), (1.0, 0.97, 0.94), 0.01, False, "cyl"),    # クリーム
+         ((x, y + 0.13, z), (0.13, 0.032, 0), (1.0, 0.82, 0.48), 0.01, False, "cyl"),
+         ((x, y + 0.17, z), (0.137, 0.014, 0), (1.0, 0.97, 0.94), 0.012, False, "cyl")]
+    for i in range(7):   # まわりのクリームとイチゴ
+        a = i * 2 * math.pi / 7
+        px, pz = x + 0.1 * math.cos(a), z + 0.1 * math.sin(a)
+        b.append(((px, y + 0.195, pz), (0.03, 0.025, 0.03), (1.0, 0.98, 0.95), 0.0, False, "ball"))
+    for dx, dz, col in ((0.0, 0.0, (0.92, 0.16, 0.2)), (0.045, 0.04, (0.92, 0.16, 0.2)),
+                        (-0.05, 0.03, (0.92, 0.16, 0.2)), (0.03, -0.05, (0.3, 0.3, 0.6)), (-0.03, -0.04, (0.95, 0.75, 0.3))):
+        b.append(((x + dx, y + 0.215, z + dz), (0.03, 0.032, 0.03), col, 0.0, False, "ball"))
+    return b
+
+
+def _cafe(wall, cookies=False, cake=False, plates=False):
+    b = [((0.0, 1.4, -1.2), (4.0, 1.4, 0.05), wall, 0.0),                                      # 奥の壁
+         ((0.0, TABLE_Y, TBL_Z), (0.95, 0.025, 0), (0.86, 0.66, 0.44), 0.015, False, "cyl"),   # まるいテーブル
+         ((0.0, TABLE_Y / 2, TBL_Z), (0.07, TABLE_Y / 2, 0), (0.62, 0.45, 0.3), 0.01, False, "cyl")]
+    if cookies:   # クッキーのびん（ふたは開いていない）
+        jx, jz = -0.48, 0.62
+        b += [((jx, TABLE_Y + 0.13, jz), (0.12, 0.11, 0), (0.78, 0.9, 0.98), 0.03, False, "cyl"),
+              ((jx, TABLE_Y + 0.26, jz), (0.125, 0.02, 0), (0.55, 0.75, 0.92), 0.01, False, "cyl")]
+        for dx, dy, dz in ((-0.05, 0.08, 0.09), (0.05, 0.09, 0.09), (0.0, 0.16, 0.095), (-0.05, 0.2, 0.08), (0.055, 0.19, 0.08)):
+            b.append(((jx + dx, TABLE_Y + dy, jz + dz), (0.05, 0.05, 0.018), (0.78, 0.55, 0.3), 0.0, False, "ball"))
+    if cake:
+        b += _cake(0.1, 0.72)
+    if plates:   # 食べおわったお皿と、ケーキのかけら
+        for px in (-0.3, 0.38):
+            b.append(((px, TABLE_Y + 0.02, 0.72), (0.15, 0.01, 0), (1.0, 1.0, 1.0), 0.008, False, "cyl"))
+            for j in range(4):
+                b.append(((px + 0.07 * math.cos(j * 1.9 + px * 9), TABLE_Y + 0.035, 0.72 + 0.06 * math.sin(j * 1.9 + px * 9)),
+                          (0.012, 0.01, 0.012), (0.8, 0.6, 0.38), 0.0, False, "ball"))
+    return tuple(b)
+
+
+def _cafe_look(wall, **kw):
+    return Look(sun_dir=(0.35, 0.7, 0.75), sun_col=(1.25, 1.18, 1.1), sky_top=wall, sky_horizon=wall,
+                fog_col=wall, fog_density=0.02, snow_amount=0, particle_kind="none",
+                ground_col=tuple(min(1.0, c * 0.95) for c in wall), ground_amp=0.0, trees=False, snowy=False,
+                outline=True, toon=0.75, wind=0.0, ambience="quiet", boxes=_cafe(wall, **kw))
+
+
+CAFE_SAD = _cafe_look((0.8, 0.74, 0.92), cookies=True)
+CAFE_CAKE = _cafe_look((1.0, 0.9, 0.62), cake=True)
+CAFE_TEMPT = _cafe_look((1.0, 0.72, 0.62), cake=True)
+CAFE_HAPPY = _cafe_look((1.0, 0.8, 0.86), plates=True)
+
+
+A_CHIN = ((0.09, 0.5, 0.3), (-0.09, 0.5, 0.3))   # あごの下で両手
+
+
+def _seat(cs):
+    for c in (cs if isinstance(cs, list) else [cs]):
+        c.bob += SEAT_Y
+    return cs
+
+
+def _c1_cam(u):
+    e = smooth(u)
+    return Camera(pos=(lerp(-0.3, -0.15, e), 1.15, lerp(2.9, 2.55, e)), target=(-0.1, 0.62, 0.0), fov=38)
+
+
+def _c1_char(u):
+    t = u * 191 / FPS
+    glance = 0.5 + 0.5 * math.sin(t * 0.9)   # クッキーをちらっ、ちらっ
+    a = aiai(x=0.15, z=0.0, pose="sit", yaw=-0.2 * glance, head_turn=-0.15 * glance, blink=0.72,
+             ear_droop=0.25, head_tilt=0.12, hands=A_CHIN, blush=0.4, look_up=-0.1, mouth_open=0.0)
+    return _seat(_breathe(a, t, 0.0, 0.015))
+
+
+def _c2_cam(u):
+    e = smooth(u)
+    return Camera(pos=(lerp(0.3, 0.15, e), 1.2, lerp(3.1, 2.8, e)), target=(0.05, 0.62, 0.1), fov=38)
+
+
+def _c2_char(u):
+    t = u * 191 / FPS
+    pop = smooth(t / 0.6)
+    a = aiai(x=-0.38, z=0.0, pose="sit", yaw=0.3, head_turn=0.25, eye_size=lerp(1.0, 1.2, pop), blink=1.0,
+             ear_droop=lerp(0.5, 0.0, pop), mouth_open=0.0, blush=0.4)
+    la = lala(x=0.42, z=0.0, yaw=-0.3, expression="happy", blush=0.4, tail_wag=0.4 * math.sin(t * 3),
+              head_tilt=0.12 * math.sin(t * 1.5))
+    la.hands = (None, (-0.3, 0.42, 0.4))   # ケーキのお皿をすっと差し出す
+    return _seat([a, la])
+
+
+def _c3_cam(u):
+    e = smooth(u)
+    return Camera(pos=(lerp(0.25, 0.15, e), 1.2, lerp(2.5, 2.25, e)), target=(0.0, 0.72, 0.0), fov=38)
+
+
+def _c3_char(u):
+    t = u * 191 / FPS
+    wob = math.sin(t * 7)
+    a = aiai(x=-0.28, z=0.0, pose="sit", yaw=0.2, blink=0.85, eye_size=1.1, hands=P_CHEEK, blush=0.95,
+             ear_droop=0.3, head_tilt=0.05 * wob, mouth_open=0.0)
+    a.x += 0.006 * wob
+    la = lala(x=0.36, z=0.05, yaw=-0.35, head_turn=-0.3, expression="smug", blush=0.4,
+              tail_wag=0.5 * math.sin(t * 2.5), mouth_open=0.5)
+    la.hands = ((0.2, 0.5, 0.28), None)   # 口もとに手をそえて、ひそひそ
+    return _seat([a, la])
+
+
+def _c4_cam(u):
+    e = smooth(u)
+    return Camera(pos=(lerp(0.0, 0.1, e), 1.2, lerp(2.7, 3.0, e)), target=(0.05, 0.62, 0.1), fov=38)
+
+
+def _c4_char(u):
+    t = u * 239 / FPS
+    a = aiai(x=-0.32, z=0.0, pose="sit", yaw=0.15, expression="happy", blink=1.0, hands=A_CHIN, blush=0.8,
+             head_tilt=0.1 * math.sin(t * 1.3), mouth_open=0.0)
+    la = lala(x=0.4, z=0.0, yaw=-0.2, expression="wink" if t > 4.0 else "happy", blush=0.5,
+              tail_wag=0.5 * math.sin(t * 3), head_tilt=-0.1, mouth_open=0.0)
+    la.hands = (None, (-0.18, 0.5, 0.28))   # ほおづえ
+    return _seat([a, la])
+
+
+CAKE_SHOTS = [
+    Shot("1_diet", 192, _c1_cam, _c1_char, CAFE_SAD, music="healing", lines=[
+        Line("aiai", "", 0.3, 8.0, style="tears"),
+        Line("aiai", "うぅ……最近ちょっと 食べすぎちゃったから、今日は我慢なの……", 0.5, 7.8, style="think"),
+    ]),
+    Shot("2_cake", 192, _c2_cam, _c2_char, CAFE_CAKE, music="mischief", sfx=[(0.1, "sparkle", 0.8)], lines=[
+        Line(None, "", 0.0, 8.0, style="sparkle"),
+        Line("aiai", "", 0.1, 1.2, style="surprise"),
+        Line("lala", "あ〜ら、これ『本日限定』の新作なんだけど、一人じゃ食べきれないわ〜♡", 0.4, 7.8),
+    ]),
+    Shot("3_whisper", 192, _c3_cam, _c3_char, CAFE_TEMPT, lines=[
+        Line(None, "pink", 0.0, 8.0, style="warm"),
+        Line("aiai", "", 0.3, 8.0, style="tears"), Line("aiai", "", 0.6, 8.0, style="sweat"),
+        Line("lala", "一口だけなら、カロリーも『半分』でしょ？ ふふっ♡", 0.4, 7.8),
+    ]),
+    Shot("4_yummy", 240, _c4_cam, _c4_char, CAFE_HAPPY, music="kitchen", sfx=[(0.2, "sparkle", 0.8)], lines=[
+        Line(None, "", 0.0, 10.0, style="sparkle"),
+        Line("aiai", "", 0.2, 10.0, style="tears"), Line("aiai", "", 0.4, 10.0, style="hearts"),
+        Line("aiai", "……おいしい……", 0.3, 3.0),
+        Line("aiai", "（幸せだけど 罪悪感）", 3.0, 5.0, style="think"),
+        Line("lala", "でしょ？ 明日から頑張れば いいのよ〜♡", 5.0, 9.6),
+        Line("lala", "", 5.0, 9.6, style="hearts"),
+    ]),
+]
+
 SCENES = {"snow": SNOW_SHOTS, "renren": RENREN_SHOTS, "renren_sheet": RENREN_SHEET,
           "aiai_sheet": AIAI_SHEET, "lala_sheet": LALA_SHEET,
           "kokoron_sheet": KOKORON_SHEET, "cast_sheet": CAST_SHEET,
           "bento": BENTO_SHOTS, "date": DATE_SHOTS, "seasons": SEASON_SHOTS, "warm": WARM_SHOTS,
           "bye": BYE_SHOTS, "push": PUSH_SHOTS,
-          "reply": REPLY_SHOTS, "sing": SING_SHOTS, "love": LOVE_SHOTS, "peek": PEEK_SHOTS, "night": NIGHT_SHOTS, "hinata": HINATA_SHOTS}
+          "reply": REPLY_SHOTS, "sing": SING_SHOTS, "love": LOVE_SHOTS, "peek": PEEK_SHOTS, "night": NIGHT_SHOTS, "hinata": HINATA_SHOTS, "cake": CAKE_SHOTS}
 
 
 # 作品ごとのBGM（曲調, シード）。曲調の一覧は `python music.py`
 SCENE_MUSIC = {"snow": ("snow", 1), "renren": ("sunny", 1), "bento": ("kitchen", 1),
-               "date": ("romance", 1), "seasons": ("sunny", 1), "warm": ("snow", 2), "bye": ("romance", 2), "push": ("mischief", 2), "reply": ("lullaby", 1), "sing": ("snow", 3), "love": ("romance", 3), "peek": ("kitchen", 3), "night": ("lullaby", 2), "hinata": ("healing", 3)}
+               "date": ("romance", 1), "seasons": ("sunny", 1), "warm": ("snow", 2), "bye": ("romance", 2), "push": ("mischief", 2), "reply": ("lullaby", 1), "sing": ("snow", 3), "love": ("romance", 3), "peek": ("kitchen", 3), "night": ("lullaby", 2), "hinata": ("healing", 3), "cake": ("kitchen", 4)}
 CURRENT = "snow"
 
 
