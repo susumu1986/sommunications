@@ -8,7 +8,7 @@ import math
 import numpy as np
 
 from .renren import (Renren, half_lid, blush_marks, ellipsoid, smin, round_cone, mirror, _len, _ss, _lerp3,
-                     HEAD, EAR, BODY, ARM, LEG, FOOT, TAIL, EYE, NOSE, F)
+                     HEAD, EAR, BODY, ARM, LEG, FOOT, TAIL, EYE, NOSE, F, HEART, HEART_COL)
 
 # ---- カラーパレット（4コマ漫画から採色）
 FUR = np.array((0.98, 0.97, 0.95), F)       # 白い毛
@@ -111,7 +111,8 @@ class Aiai(Renren):
     def __init__(self, c, ground_height):
         super().__init__(c, ground_height)
         self.L = self.layout(c)
-        self.center = self.o + self.up * (0.6 + 0.1 * (c.pose == "stand")) * self.S * c.squash
+        self.apply_hands(c)
+        self.set_center((0.6 + 0.1 * (c.pose == "stand")) * c.squash)
         self.bound = 0.9 * self.S
         extra = ()
         if "santa_hat" in c.props:
@@ -145,6 +146,9 @@ class Aiai(Renren):
         cr, sr = math.cos(self.roll), math.sin(self.roll)
         x = v[:, 0] * cr - y * sr
         y2 = v[:, 0] * sr + y * cr
+        if self.yaw_h:
+            cy_, sy_ = math.cos(self.yaw_h), math.sin(self.yaw_h)
+            x, z = x * cy_ - z * sy_, x * sy_ + z * cy_
         return np.stack([x, y2, z], -1) + piv
 
     def _ears(self, h):
@@ -154,6 +158,11 @@ class Aiai(Renren):
             wob = 0.03 * self.c.tail_wag * s
             a = (s * self.EAR_A[0], self.EAR_A[1], self.EAR_A[2])
             b = (s * self.EAR_B[0] + wob, self.EAR_B[1], self.EAR_B[2])
+            dr = getattr(self.c, "ear_droop", 0.0) * 1.5   # 耳をたらす：付け根を中心に外・下へ
+            if dr:
+                vx, vy = b[0] - a[0], b[1] - a[1]
+                cd, sd = math.cos(dr), math.sin(dr)
+                b = (a[0] + vx * cd + s * vy * sd, a[1] - abs(vx) * sd * 0 + vy * cd, b[2] - 0.05 * dr)
             d, hh = round_cone(h, a, b, self.EAR_RA, self.EAR_RB, zscale=2.0)
             ears.append((d, hh))
         return ears
@@ -181,7 +190,8 @@ class Aiai(Renren):
             if op <= 0.12:
                 continue
             ec = (self.EYE_C[0] * side, self.EYE_C[1], self.EYE_C[2])
-            eyes = np.minimum(eyes, ellipsoid(h, ec, (self.EYE_R[0], self.EYE_R[1] * op, self.EYE_R[2])))
+            k = self.eye_size
+            eyes = np.minimum(eyes, ellipsoid(h, ec, (self.EYE_R[0] * k, self.EYE_R[1] * op * k, self.EYE_R[2])))
         nose = ellipsoid(h, self.NOSE_C, self.NOSE_R)
         return [head, ear, body, arm, leg, foot, tail], eyes, nose
 
@@ -260,7 +270,7 @@ class Aiai(Renren):
         for side in (1, -1):
             ex, ey = self.EYE_C[0] * side, self.EYE_C[1]
             sel = isEye & (np.sign(h[:, 0]) == side)
-            dx, dy = h[:, 0] - ex, h[:, 1] - ey
+            dx, dy = (h[:, 0] - ex) / self.eye_size, (h[:, 1] - ey) / self.eye_size
             paint(sel, self.EYE_DARK)
             paint(sel, self.EYE_LIGHT, 0.55 * _ss(0.0, -0.055, dy))
             hl = ((dx + 0.018) ** 2 + (dy - 0.022) ** 2) < 0.019 ** 2
@@ -272,5 +282,6 @@ class Aiai(Renren):
         col[mat == SANTA] = SANTA_COL
         col[mat == TRIM] = self.WHITE
         col[mat == MUFFLER] = MUFFLER_COL
+        col[mat == HEART] = HEART_COL
         self.paint_phone(q, mat, col)
         return col

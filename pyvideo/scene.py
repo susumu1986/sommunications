@@ -57,6 +57,7 @@ class Character:
     lean: float = 0.0        # 体ごと前に倒す（ラジアン。1.4でうつぶせ）
     ear_droop: float = 0.0   # 耳を垂らす（0〜1。しょんぼり）
     eye_size: float = 1.0    # 目の大きさ（0.5で点目）
+    press: float = 0.0       # ガラスに顔を押しつける（0〜1。顔の前が平らになる）
 
 
 @dataclass
@@ -1340,8 +1341,8 @@ def _wiggle(hands, t, amp=0.03, speed=7.0, alt=True):
 L_BEAT = 60 / 92
 
 
-def _love(keys, extra=None):
-    """キーフレームとリズムから、れんれんくんを作る関数（u→Character）。"""
+def _love(keys, extra=None, who=None, base_kw=None):
+    """キーフレームとリズムから、キャラ（既定はれんれんくん）を作る関数（u→Character）。"""
     def f(u, frames):
         t = u * (frames - 1) / FPS
         k = _kf(t, keys)
@@ -1352,6 +1353,8 @@ def _love(keys, extra=None):
             hands = _wiggle(hands, t, amp=wig)
         base = dict(pose="sit", radius=0.5, tail_wag=0.7 * math.sin(t * 9), head_tilt=0.06 * beat,
                     blink=_blink(t, 2.7), blush=0.4, hands=hands, bob=0.012 * abs(beat))
+        if base_kw:
+            base.update(base_kw)
         if k.pop("shake", 0.0) > 0.5:     # ぷるぷる（しょんぼり）
             base["x"] = 0.006 * math.sin(t * 60)
         tilt_add = k.pop("tilt", 0.0)
@@ -1361,7 +1364,7 @@ def _love(keys, extra=None):
             base["blink"] = 1.0
         if extra:
             extra(t, base)
-        return renren(**base)
+        return (who or renren)(**base)
     return f
 
 
@@ -1445,17 +1448,86 @@ LOVE_SHOTS = [
 ]
 
 
+# ---------------------------------------------------------------- あいあいちゃん「丸窓からこんにちは」（細かいしぐさの見本・あいあい版）
+# 参考動画（TikTok）の構成だけを参考に、絵・動き・曲はすべてオリジナルで作っています。
+
+PEEK_LOOK = Look(sun_dir=(-0.25, 0.6, 0.85), sun_col=(1.3, 1.26, 1.22), sky_top=(1.3, 1.12, 1.1),
+                 sky_horizon=(1.32, 1.22, 1.14), fog_col=(1.32, 1.2, 1.14), fog_density=0.05, snow_amount=0,
+                 particle_kind="none", ground_col=(1.0, 0.9, 0.84), ground_amp=0.0, trees=False, snowy=False,
+                 outline=True, toon=0.75, wind=0.0, ambience="quiet")
+
+# 立ち姿のあいあいちゃんの手先（ローカル座標）。窓のふち＝あごの少し下
+P_RIM = ((0.15, 0.58, 0.27), (-0.15, 0.58, 0.27))         # 両手で窓のふちにつかまる
+P_RIM_IN = ((0.07, 0.58, 0.29), (-0.07, 0.58, 0.29))      # ふちの真ん中に手を寄せる
+P_HI = ((0.15, 0.58, 0.27), (-0.38, 0.92, 0.2))           # 片手をあげて「やっほー」
+P_CHEEK = ((0.21, 0.74, 0.25), (-0.21, 0.74, 0.25))     # ほっぺに両手
+P_GLASS = ((0.27, 0.78, 0.36), (-0.27, 0.78, 0.36))       # ガラスに両手をぺたっ
+PEEK_T = 9.5
+
+
+def _peek_cam(u):
+    t = u * PEEK_T
+    k = smooth((t - 6.6) / 1.2)    # 最後はぐっと寄る
+    return Camera(pos=(0.0, lerp(1.02, 0.9, k), lerp(4.0, 2.6, k)), target=(0.0, lerp(1.02, 0.9, k), 0.0), fov=30)
+
+
+def _peek_extra(t, b):
+    # 最初は窓の右下から、体をかたむけて のぞきこむ
+    b["x"] = b.get("x", 0.0)
+    if 5.2 < t < 5.7:   # 「I love you」でぴょこっと弾む
+        e = (t - 5.2) / 0.5
+        b["squash"] = 1.0 - 0.1 * math.sin(e * math.pi)
+        b["bob"] = 0.06 * math.sin(e * math.pi)
+
+
+_PK = [
+    (0.0, dict(x=0.95, bob=-0.25, tilt=-0.45, hands=P_RIM, expression="normal", mouth_open=0.0, blush=0.3)),
+    (0.45, dict(x=0.95, bob=-0.25, tilt=-0.45, hands=P_RIM, expression="normal", mouth_open=0.0, blush=0.3)),
+    (1.15, dict(x=0.32, bob=-0.05, tilt=-0.38, hands=P_HI, expression="wink", mouth_open=0.3, wiggle=0.04, blush=0.4)),
+    (1.8, dict(x=0.28, bob=-0.04, tilt=-0.34, hands=P_HI, expression="wink", mouth_open=0.3, wiggle=0.04, blush=0.4)),
+    (2.5, dict(x=0.0, bob=0.0, tilt=0.0, hands=P_RIM, expression="happy", mouth_open=0.0, wiggle=0.0, blush=0.4)),
+    (3.0, dict(x=0.0, bob=0.0, tilt=0.06, hands=P_RIM_IN, expression="normal", mouth_open=0.25, blush=0.8)),
+    (3.7, dict(x=0.0, bob=0.0, tilt=0.0, hands=P_RIM_IN, expression="normal", mouth_open=0.0, blush=0.8)),
+    (4.2, dict(x=0.0, bob=0.0, tilt=0.2, hands=P_RIM, expression="wink", mouth_open=0.35, blush=0.8)),
+    (4.7, dict(x=0.0, bob=0.0, tilt=-0.2, hands=P_RIM, expression="happy", mouth_open=0.2, blush=0.8)),
+    (5.2, dict(x=0.0, bob=0.0, tilt=0.0, hands=P_RIM, expression="normal", eye_size=0.5, mouth_open=0.15, blush=0.9)),
+    (5.6, dict(x=0.0, bob=0.0, tilt=0.0, hands=P_CHEEK, expression="happy", eye_size=1.0, mouth_open=1.0, blush=1.0)),
+    (6.5, dict(x=0.0, bob=0.0, tilt=0.08, hands=P_CHEEK, expression="happy", mouth_open=0.8, blush=1.0)),
+    (7.3, dict(x=0.0, bob=0.0, tilt=0.0, hands=P_GLASS, expression="happy", mouth_open=0.3, blush=1.0,
+               press=1.0, squash=0.93, look_up=0.15)),
+    (8.4, dict(x=0.0, bob=0.0, tilt=-0.12, hands=P_GLASS, expression="happy", mouth_open=0.45, blush=1.0,
+               press=1.0, squash=0.93, look_up=0.15)),
+    (9.5, dict(x=0.0, bob=0.0, tilt=0.1, hands=P_GLASS, expression="happy", mouth_open=0.3, blush=1.0,
+               press=1.0, squash=0.93, look_up=0.15)),
+]
+_peek_fn = _love(_PK, _peek_extra, who=aiai, base_kw=dict(pose="stand", radius=0.54))
+PEEK_FRAMES = int(PEEK_T * FPS)
+PEEK_SHOTS = [
+    Shot("peek", PEEK_FRAMES, _peek_cam, lambda u: _peek_fn(u, PEEK_FRAMES), PEEK_LOOK, music="kitchen",
+         sfx=[(0.6, "pop", 0.6), (2.5, "poyon", 0.4), (5.6, "twinkle", 0.6), (7.2, "boing", 0.4)],
+         lines=[Line(None, "", 0.0, PEEK_T, style="porthole"),
+                Line(None, "haze0.6", 7.0, 7.4, style="porthole"),
+                Line(None, "haze", 7.4, PEEK_T, style="porthole"),
+                Line(None, "Hello〜", 0.3, 2.5, style="lyricink"),
+                Line(None, "hello,", 2.5, 3.7, style="lyricink"),
+                Line(None, "nice to meet you", 3.7, 5.2, style="lyricink"),
+                Line(None, "I love you ♡", 5.2, 6.9, style="lyricink"),
+                Line(None, "Do you love me?", 6.9, PEEK_T, style="lyricink"),
+                Line("aiai", "", 5.6, 6.9, style="hearts")]),
+]
+
+
 SCENES = {"snow": SNOW_SHOTS, "renren": RENREN_SHOTS, "renren_sheet": RENREN_SHEET,
           "aiai_sheet": AIAI_SHEET, "lala_sheet": LALA_SHEET,
           "kokoron_sheet": KOKORON_SHEET, "cast_sheet": CAST_SHEET,
           "bento": BENTO_SHOTS, "date": DATE_SHOTS, "seasons": SEASON_SHOTS, "warm": WARM_SHOTS,
           "bye": BYE_SHOTS, "push": PUSH_SHOTS,
-          "reply": REPLY_SHOTS, "sing": SING_SHOTS, "love": LOVE_SHOTS}
+          "reply": REPLY_SHOTS, "sing": SING_SHOTS, "love": LOVE_SHOTS, "peek": PEEK_SHOTS}
 
 
 # 作品ごとのBGM（曲調, シード）。曲調の一覧は `python music.py`
 SCENE_MUSIC = {"snow": ("snow", 1), "renren": ("sunny", 1), "bento": ("kitchen", 1),
-               "date": ("romance", 1), "seasons": ("sunny", 1), "warm": ("snow", 2), "bye": ("romance", 2), "push": ("mischief", 2), "reply": ("lullaby", 1), "sing": ("snow", 3), "love": ("romance", 3)}
+               "date": ("romance", 1), "seasons": ("sunny", 1), "warm": ("snow", 2), "bye": ("romance", 2), "push": ("mischief", 2), "reply": ("lullaby", 1), "sing": ("snow", 3), "love": ("romance", 3), "peek": ("kitchen", 3)}
 CURRENT = "snow"
 
 

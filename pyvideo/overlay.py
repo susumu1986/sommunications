@@ -335,7 +335,7 @@ def draw_credit(img, names):
 
 
 EFFECTS = ("shiver", "breath", "glow", "warm", "surprise", "burst", "gloom", "sweat", "tears", "sparkle",
-           "phone", "pikon", "caption", "clock", "notes", "lyric")   # セリフではない演出（Line の style に指定）
+           "phone", "pikon", "caption", "clock", "notes", "lyric", "lyricink", "porthole")   # セリフではない演出（Line の style に指定）
 
 
 def _fade(t_in, t_out, a=0.3, b=0.4):
@@ -622,8 +622,32 @@ def draw_caption(img, text, k):
 LYRIC_COL = (236, 72, 128)
 
 
-def draw_lyric(img, text, t_in, k):
-    """画面上の歌詞テロップ（中央・ピンク・白ふち）。1文字ずつ出てくる。"""
+PORT = (0.5, 0.49, 0.37)   # 丸窓：中心(x, y は画面比) と 半径(横幅比)
+
+
+def draw_porthole(img, mode=""):
+    """丸窓（のぞき穴）：円の外を茶色のグラデーションにして、ふちに細い線。mode="haze" で窓がピンクにくもる。"""
+    import numpy as _np
+    W, H = img.size
+    cx, cy, r = W * PORT[0], H * PORT[1], W * PORT[2]
+    yy, xx = _np.mgrid[0:H, 0:W].astype(_np.float32)
+    d = _np.sqrt((xx - cx) ** 2 + (yy - cy) ** 2)
+    a = _np.asarray(img).astype(_np.float32)
+    if mode.startswith("haze"):   # 顔を押しつけて、息でくもったピンク
+        amt = float(mode[4:] or 1.0)
+        g = _np.clip(1 - d / (r * 0.95), 0, 1) ** 1.2 * 0.38 * amt
+        a[..., :3] = a[..., :3] * (1 - g[..., None]) + _np.array((236, 150, 175), _np.float32) * g[..., None]
+    v = _np.clip((_np.abs(yy - cy) / (H * 0.5)) ** 1.3, 0, 1)   # 上下ほど濃い茶色
+    bg = _np.array((205, 172, 140), _np.float32) * (1 - v[..., None]) + _np.array((105, 72, 50), _np.float32) * v[..., None]
+    inside = _np.clip(r - d + 0.5, 0, 1)[..., None]
+    a[..., :3] = a[..., :3] * inside + bg * (1 - inside)
+    rim = _np.clip(1 - _np.abs(d - r) / max(1.5, W / 320), 0, 1)[..., None]
+    a[..., :3] = a[..., :3] * (1 - rim) + _np.array((120, 82, 60), _np.float32) * rim
+    img.paste(Image.fromarray(a.astype(_np.uint8), img.mode))
+
+
+def draw_lyric(img, text, t_in, k, ink=False):
+    """画面上の歌詞テロップ（中央・ピンク・白ふち）。1文字ずつ出てくる。ink=True は黒っぽい字（丸窓の上）。"""
     W, H = img.size
     layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
     d = ImageDraw.Draw(layer)
@@ -631,12 +655,13 @@ def draw_lyric(img, text, t_in, k):
     n = max(1, min(len(text), int(t_in / 0.07) + 1))
     shown = text[:n]
     full = f.getlength(text)
-    x, y = W / 2 - full / 2, H * 0.1
+    x, y = W / 2 - full / 2, (H * 0.17 if ink else H * 0.1)
     sw = max(3, int(f.size * 0.14))
+    fill, stroke = ((45, 30, 25, 255), (255, 244, 232, 200)) if ink else (LYRIC_COL + (255,), (255, 255, 255, 255))
     for i, ch in enumerate(shown):   # ハートだけ少し弾ませる
         dy = -f.size * 0.12 * abs(math.sin(t_in * 6)) if ch in "♡♥" else 0
-        d.text((x + f.getlength(text[:i]), y + dy), ch, font=f, fill=LYRIC_COL + (255,),
-               stroke_width=sw, stroke_fill=(255, 255, 255, 255))
+        d.text((x + f.getlength(text[:i]), y + dy), ch, font=f, fill=fill,
+               stroke_width=sw if not ink else max(2, sw // 2), stroke_fill=stroke)
     if k < 1:
         layer.putalpha(layer.getchannel("A").point(lambda v: int(v * k)))
     img.alpha_composite(layer)
@@ -703,6 +728,12 @@ def draw_effects(out, lines, heads, t_local):
         if ln.style == "lyric":
             draw_lyric(out, ln.text, t_in, k)
             continue
+        if ln.style == "lyricink":
+            draw_lyric(out, ln.text, t_in, k, ink=True)
+            continue
+        if ln.style == "porthole":
+            draw_porthole(out, ln.text)
+            continue
         if ln.style == "clock":
             draw_clock(out, ln.text, k, t_local)
             continue
@@ -745,7 +776,7 @@ def compose(img, shot, u, t_local):
     heads = head_positions(shot, u, W, H)
     avoid = [(face_rect(a, r), 0.25) for a, r in heads.values()]   # 顔は隠さない
     # 演出は先に（光・色 → その上に吹き出し）。glow と warm は下に敷く
-    order = {"warm": 0, "burst": 0, "sparkle": 0, "clock": 0, "glow": 1, "phone": 3, "pikon": 4, "caption": 4}
+    order = {"porthole": -1, "warm": 0, "burst": 0, "sparkle": 0, "clock": 0, "glow": 1, "phone": 3, "pikon": 4, "caption": 4}
     draw_effects(out, sorted(lines, key=lambda l: order.get(l.style, 2)), heads, t_local)
     for ln in lines:   # もやもや雲の上には吹き出しを置かない
         if ln.style == "gloom" and ln.speaker in heads:
