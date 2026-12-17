@@ -15,6 +15,13 @@ HEAD, EAR, BODY, ARM, LEG, FOOT, TAIL, EYE, NOSE = range(20, 29)
 BOW = 35  # 蝶ネクタイ（props=("bowtie",)）
 HEART = 40  # 両手で抱えるハート（props=("heart",)）
 HEART_COL = np.array((0.96, 0.42, 0.62), F)
+CAP, CAP_POM, SNACK = 41, 42, 43   # ナイトキャップ（props "nightcap"）・おやつの袋（props "snack"）
+CAP_COL = np.array((0.36, 0.48, 0.78), F)
+CAP_BAND = np.array((0.52, 0.64, 0.9), F)
+SNACK_COL = np.array((0.22, 0.45, 0.88), F)
+SNACK_YEL = np.array((1.0, 0.8, 0.25), F)
+SNACK_ORG = np.array((0.98, 0.5, 0.18), F)
+BAGS = np.array((0.5, 0.36, 0.55), F)   # 寝不足のくま
 PHONE = 36  # スマホ（props=("phone",)。おすわりで arm_raise≈1 のとき両手で持つ）
 PHONE_CASE = np.array((0.96, 0.62, 0.72), F)
 PHONE_SCREEN = np.array((0.80, 0.93, 1.0), F)
@@ -188,6 +195,10 @@ class Renren:
             self.mats = self.outline_mats = tuple(self.mats) + (PHONE,)
         if "heart" in c.props:
             self.mats = self.outline_mats = tuple(self.mats) + (HEART,)
+        if "nightcap" in c.props:
+            self.mats = self.outline_mats = tuple(self.mats) + (CAP, CAP_POM)
+        if "snack" in c.props:
+            self.mats = self.outline_mats = tuple(self.mats) + (SNACK,)
         self.L = layout(c)
         self.apply_hands(c)
         # 体を前に倒す（lean）：足元の少し前を支点に回す
@@ -321,6 +332,13 @@ class Renren:
         if "heart" in self.c.props:
             parts.append(self.heart(q))
             mats.append(HEART)
+        if "nightcap" in self.c.props:
+            cap, pom = self.nightcap(self.head_local(q))
+            parts += [cap, pom]
+            mats += [CAP, CAP_POM]
+        if "snack" in self.c.props:
+            parts.append(self.snack(q)[0])
+            mats.append(SNACK)
         for d_, m_ in self.extras(q):   # 継承したキャラの小物（サンタ帽・マフラーなど）
             parts.append(d_)
             mats.append(m_)
@@ -340,7 +358,11 @@ class Renren:
 
     def phone(self, q):
         """両手で持つスマホ。(距離, 画面側の局所座標) を返す。"""
-        v = q - np.array(self.PHONE_AT, F)
+        at = self.PHONE_AT
+        if getattr(self.c, "hands", None):   # 手先を指定したときは両手の間
+            a, b = self.L["arms"][0][1], self.L["arms"][1][1]
+            at = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + 0.05, max(a[2], b[2]) + 0.02)
+        v = q - np.array(at, F)
         ca, sa = math.cos(self.PHONE_TILT), math.sin(self.PHONE_TILT)
         y = v[:, 1] * ca - v[:, 2] * sa
         z = v[:, 1] * sa + v[:, 2] * ca
@@ -351,6 +373,36 @@ class Renren:
         out = np.sqrt(np.maximum(qx, 0) ** 2 + np.maximum(qy, 0) ** 2 + np.maximum(qz, 0) ** 2)
         d = out + np.minimum(np.maximum(qx, np.maximum(qy, qz)), 0) - r * 0.4
         return d, np.stack([x, y, z], -1)
+
+    def paint_props(self, q, h, mat, col, nl):
+        """ナイトキャップ・おやつの袋・寝不足のくま。"""
+        isC = mat == CAP
+        if isC.any():
+            col[isC] = CAP_COL
+            band = isC & (h[:, 1] < self.CAP_BASE[1] + 0.04)
+            col[band] = CAP_BAND
+        col[mat == CAP_POM] = (1.0, 1.0, 1.0)
+        isS = mat == SNACK
+        if isS.any():
+            _, v = self.snack(q[isS])
+            c = np.tile(SNACK_COL, (isS.sum(), 1))
+            c[v[:, 1] < 0.02] = SNACK_YEL
+            for cx, cy in ((-0.05, -0.06), (0.05, -0.09), (0.0, -0.03)):
+                c[((v[:, 0] - cx) ** 2 + (v[:, 1] - cy) ** 2) < 0.028 ** 2] = SNACK_ORG
+            c[(np.abs(v[:, 1] - 0.06) < 0.02) & (np.abs(v[:, 0]) < 0.08)] = (1.0, 1.0, 1.0)
+            c[(np.abs(v[:, 1]) > 0.13)] = (0.85, 0.85, 0.9)
+            col[isS] = c
+        tired = getattr(self.c, "tired", 0.0)
+        if tired > 0:
+            isH = mat == HEAD
+            ec = self.EYE_C if hasattr(self, "EYE_C") else EYE_C
+            for side in (1, -1):
+                dx = (h[:, 0] - ec[0] * side) / 0.06
+                dy = (h[:, 1] - (ec[1] - 0.07)) / 0.022
+                r = np.sqrt(dx * dx + dy * dy)
+                w = (_ss(1.0, 0.6, r) * tired * 0.7).astype(F)
+                m = isH & (h[:, 2] > 0.1)
+                col[m] = col[m] * (1 - w[m, None]) + BAGS * w[m, None]
 
     def paint_phone(self, q, mat, col):
         sel = mat == PHONE
@@ -376,6 +428,29 @@ class Renren:
         lobe = _len(np.stack([x - 0.075, v[:, 1] - 0.03, v[:, 2]], -1)) - 0.095
         tip, _ = round_cone(np.stack([x, v[:, 1], v[:, 2]], -1), (0.06, 0.0, 0.0), (0.0, -0.15, 0.0), 0.085, 0.012)
         return smin(lobe, tip, 0.04) * k
+
+    CAP_BASE = (0.0, 0.9, -0.02)   # ナイトキャップのかぶり口（頭の座標）
+
+    def nightcap(self, h):
+        """ふにゃっと折れたナイトキャップ（先に白いぼんぼり）。"""
+        b = np.array(self.CAP_BASE, F)
+        mid, tip = b + np.array((-0.03, 0.2, -0.04), F), b + np.array((-0.24, 0.2, -0.12), F)
+        c1, _ = round_cone(h, b, mid, 0.2, 0.1)
+        c2, _ = round_cone(h, mid, tip, 0.1, 0.035)
+        cap = smin(c1, c2, 0.05)
+        cap = np.maximum(cap, -(h[:, 1] - (b[1] - 0.05)))   # かぶり口から下は切る
+        pom = _len(h - tip) - 0.06
+        return cap, pom
+
+    def snack(self, q):
+        """両手で抱えるおやつの袋。(距離, 袋の局所座標)"""
+        v = q - np.array(self.heart_at(), F) + np.array((0, 0.0, 0.0), F)
+        b = (0.13, 0.15, 0.045)
+        r = 0.03
+        qx, qy, qz = np.abs(v[:, 0]) - b[0] + r, np.abs(v[:, 1]) - b[1] + r, np.abs(v[:, 2]) - b[2] + r
+        d = np.sqrt(np.maximum(qx, 0) ** 2 + np.maximum(qy, 0) ** 2 + np.maximum(qz, 0) ** 2) + \
+            np.minimum(np.maximum(qx, np.maximum(qy, qz)), 0) - r
+        return d, v
 
     def bowtie(self, h):
         """あごの下の蝶ネクタイ（舞台用）。"""
@@ -492,6 +567,7 @@ class Renren:
             paint(sel & spark, (1.0, 0.85, 0.5))
         col[mat == NOSE] = NOSE_COL
         col[mat == BOW] = BOW_COL
+        self.paint_props(q, h, mat, col, nl)
         isHt = mat == HEART
         if isHt.any():
             hc = np.array(self.heart_at(), F)

@@ -57,6 +57,7 @@ class Character:
     lean: float = 0.0        # 体ごと前に倒す（ラジアン。1.4でうつぶせ）
     ear_droop: float = 0.0   # 耳を垂らす（0〜1。しょんぼり）
     eye_size: float = 1.0    # 目の大きさ（0.5で点目）
+    tired: float = 0.0       # 寝不足（0〜1。目の下にくま）
     press: float = 0.0       # ガラスに顔を押しつける（0〜1。顔の前が平らになる）
 
 
@@ -1517,17 +1518,177 @@ PEEK_SHOTS = [
 ]
 
 
+# ---------------------------------------------------------------- れんれんくん「午前3時、まだ起きてる」（細かいしぐさの見本）
+# 参考動画（TikTok）の構成だけを参考に、絵・動き・曲・セリフはすべてオリジナルで作っています。
+
+BED3 = Look(sun_dir=(0.45, 0.8, 0.7), sun_col=(0.8, 0.82, 1.0), sky_top=(0.32, 0.33, 0.48),
+            sky_horizon=(0.4, 0.4, 0.55), fog_col=(0.36, 0.36, 0.52), fog_density=0.02, snow_amount=0,
+            particle_kind="none", ground_col=(0.52, 0.47, 0.6), ground_amp=0.0, trees=False, snowy=False,
+            outline=True, toon=0.7, wind=0.0, ambience="quiet",
+            boxes=_bedroom((0.5, 0.5, 0.66), (0.62, 0.48, 0.36), (0.86, 0.84, 0.92), (0.9, 0.88, 0.95),
+                           window=(0.22, 0.26, 0.5)) +
+            (((-0.25, 0.495, 0.1), (0.05, 0.008, 0.09), (0.85, 0.95, 1.0), 0.01, True),))   # ベッドの上で光るスマホ
+
+
+def _tv_room(table=True):
+    b = [((0.0, 1.4, -1.9), (4.0, 1.4, 0.05), (0.66, 0.66, 0.74), 0.0)]          # 奥の壁
+    if table:
+        b += [((0.0, 0.3, -0.9), (0.75, 0.03, 0), (0.55, 0.42, 0.33), 0.02, False, "cyl"),   # ちゃぶ台
+              ((0.0, 0.14, -0.9), (0.08, 0.14, 0), (0.45, 0.34, 0.27), 0.01, False, "cyl"),
+              ((-0.1, 0.62, -1.25), (0.44, 0.28, 0.03), (0.16, 0.16, 0.2), 0.02),             # テレビ
+              ((-0.1, 0.62, -1.215), (0.39, 0.23, 0.006), (0.72, 0.84, 1.0), 0.005, True),   # 画面
+              ((-0.1, 0.36, -1.25), (0.08, 0.04, 0.06), (0.16, 0.16, 0.2), 0.01),
+              ((0.38, 0.46, -0.55), (0.065, 0.13, 0), (0.35, 0.08, 0.06), 0.03, False, "cyl"),  # コーラ
+              ((0.38, 0.62, -0.55), (0.03, 0.03, 0), (0.85, 0.15, 0.15), 0.01, False, "cyl"),
+              ((-0.36, 0.36, -0.5), (0.15, 0.04, 0), (0.4, 0.55, 0.9), 0.02, False, "cyl"),     # ポテチのお皿
+              ((-0.36, 0.41, -0.5), (0.11, 0.05, 0.11), (1.0, 0.78, 0.3), 0.0, False, "ball"),
+              ((-0.75, 0.09, 0.15), (0.15, 0.09, 0.09), (0.6, 0.72, 0.95), 0.02),               # ティッシュ
+              ((-0.75, 0.2, 0.15), (0.06, 0.04, 0.05), (1.0, 1.0, 1.0), 0.0, False, "ball")]
+    return tuple(b)
+
+
+TV_ROOM = Look(sun_dir=(-0.3, 0.7, 0.7), sun_col=(1.0, 0.98, 1.0), sky_top=(0.7, 0.7, 0.78),
+               sky_horizon=(0.8, 0.8, 0.86), fog_col=(0.75, 0.75, 0.82), fog_density=0.02, snow_amount=0,
+               particle_kind="none", ground_col=(0.62, 0.55, 0.5), ground_amp=0.0, trees=False, snowy=False,
+               outline=True, toon=0.7, wind=0.0, ambience="quiet", boxes=_tv_room())
+GHOST_LOOK = Look(sun_dir=(-0.3, 0.7, 0.7), sun_col=(1.2, 1.2, 1.25), sky_top=(0.95, 0.95, 1.0),
+                  sky_horizon=(1.2, 1.2, 1.25), fog_col=(1.1, 1.1, 1.15), fog_density=0.03, snow_amount=0,
+                  particle_kind="none", ground_col=(0.62, 0.55, 0.5), ground_amp=0.0, trees=False, snowy=False,
+                  outline=True, toon=0.7, wind=0.0, ambience="quiet",
+                  boxes=(((0.0, 0.55, 1.0), (0.42, 0.28, 0.04), (0.14, 0.14, 0.17), 0.02),        # テレビ（裏側）
+                         ((0.0, 0.2, 1.0), (0.07, 0.1, 0.05), (0.14, 0.14, 0.17), 0.01),
+                         ((0.0, 0.18, 0.95), (0.9, 0.04, 0.45), (0.55, 0.42, 0.33), 0.02)))
+VOID = Look(sun_dir=(-0.3, 0.7, 0.8), sun_col=(1.0, 0.98, 1.0), sky_top=(0.03, 0.03, 0.05),
+            sky_horizon=(0.05, 0.05, 0.07), fog_col=(0.04, 0.04, 0.06), fog_density=0.015, snow_amount=0,
+            particle_kind="none", ground_col=(0.06, 0.06, 0.08), ground_amp=0.0, trees=False, snowy=False,
+            outline=True, toon=0.7, wind=0.0, ambience="quiet", stars=0.25)
+GREY_VOID = Look(sun_dir=(-0.3, 0.7, 0.8), sun_col=(1.1, 1.1, 1.15), sky_top=(0.82, 0.82, 0.88),
+                 sky_horizon=(0.9, 0.9, 0.95), fog_col=(0.86, 0.86, 0.92), fog_density=0.05, snow_amount=0,
+                 particle_kind="none", ground_col=(0.8, 0.8, 0.86), ground_amp=0.0, trees=False, snowy=False,
+                 outline=True, toon=0.7, wind=0.0, ambience="quiet")
+
+AWAKE = dict(props=("nightcap",), tired=1.0, blink=1.0, eye_size=1.08, blush=0.15)
+N_FIDGET = ((0.03, 0.34, 0.31), (-0.03, 0.34, 0.31))
+N_SWIM = ((0.38, 0.42, 0.2), (-0.38, 0.42, 0.2))
+N_PHONE = ((0.07, 0.4, 0.27), (-0.07, 0.4, 0.27))
+
+
+def _aw(**kw):
+    d = dict(AWAKE)
+    d.update(kw)
+    return d
+
+
+def _fidget(t, b):   # 指先をもじもじ・耳をぴくっ
+    h = b["hands"]
+    b["hands"] = ((h[0][0] + 0.02 * math.sin(t * 11), h[0][1] + 0.012 * math.sin(t * 7), h[0][2]),
+                  (h[1][0] - 0.02 * math.sin(t * 11 + 1.3), h[1][1] + 0.012 * math.sin(t * 7 + 2), h[1][2]))
+    b["ear_droop"] = b.get("ear_droop", 0.0) + 0.12 * max(0.0, math.sin(t * 3.1)) ** 8
+
+
+def _float(t, b):    # ふわふわ浮かぶ
+    b["bob"] = b.get("bob", 0.0) + 0.06 * math.sin(t * 2.2)
+    b["tail_wag"] = 0.3 * math.sin(t * 3)
+
+
+def _munch(t, b):    # もぐもぐ
+    b["mouth_open"] = 0.15 + 0.25 * max(0.0, math.sin(t * 13))
+    b["head_turn"] = 0.28 * math.sin(t * 1.6)
+
+
+def _spin(t, b):     # 虚無の中でくるくる
+    b["yaw"] = -0.9 + t * 0.9
+    b["lean"] = 0.25 * math.sin(t * 1.7)
+    b["head_tilt"] = 0.3 * math.sin(t * 1.1)
+    b["bob"] = 0.7 + 0.08 * math.sin(t * 2.0)
+
+
+def _night(name, frames, cam, keys, look, text, extra=None, **kw):
+    fn = _love(keys, extra)
+    lines = [Line(None, text, 0.0, frames / FPS - 0.02, style="lyricink")] + kw.pop("lines", [])
+    return Shot(name, frames, cam, lambda u, fn=fn, n=frames: fn(u, n), look, lines=lines, **kw)
+
+
+def _clones(u):
+    t = u * 52 / FPS
+    spots = [(0.0, 0.0, 0.35, 0.0), (-1.1, -0.6, 0.9, 0.7), (1.15, -0.8, 0.55, -0.6), (-0.6, -1.6, 1.4, 2.4),
+             (0.8, -1.9, 1.5, -2.0), (-1.7, -2.4, 0.3, 1.2), (1.8, -2.6, 1.1, 3.0)]
+    out = []
+    for i, (x, z, y, yaw) in enumerate(spots):
+        out.append(renren(x=x, z=z, bob=y + 0.06 * math.sin(t * 2 + i), yaw=yaw + 0.3 * t * (1 if i % 2 else -1),
+                          lean=0.3 * math.sin(t + i), head_tilt=0.25 * math.sin(t * 1.3 + i),
+                          tail_wag=0.4 * math.sin(t * 3 + i), **AWAKE))
+    return out
+
+
+def _wake_up(t, b):  # 寝そう…… → ハッ！
+    if t > 2.05:
+        e = min((t - 2.05) / 0.25, 1.0)
+        b["bob"] = BED_Y + 0.08 * math.sin(e * math.pi)
+        b["squash"] = 1.0 + 0.12 * math.sin(e * math.pi)
+
+
+NIGHT_SHOTS = [
+    _night("1_3am", 53, _cam((1.3, 1.25, 2.9), (0.95, 1.15, 2.4), (0.25, 0.95, -0.2), fov=32),
+           [(0.0, _aw(x=0.25, z=-0.2, bob=BED_Y, hands=G_CLASP, head_turn=0.0)),
+            (2.2, _aw(x=0.25, z=-0.2, bob=BED_Y, hands=G_CLASP, head_turn=0.12))],
+           BED3, "午前3時。", music="lullaby"),
+    _night("2_close", 38, _cam((0.25, 1.14, 1.55), (0.25, 1.13, 1.3), (0.25, 1.12, -0.2), fov=30),
+           [(0.0, _aw(x=0.25, z=-0.2, bob=BED_Y, hands=G_CLASP, head_turn=0.12)),
+            (0.7, _aw(x=0.25, z=-0.2, bob=BED_Y, hands=G_CLASP, head_turn=-0.1)),
+            (1.6, _aw(x=0.25, z=-0.2, bob=BED_Y, hands=G_CLASP, head_turn=-0.1, eye_size=1.2))],
+           BED3, "……なのに", sfx=[(0.7, "pop", 0.3)]),
+    _night("3_wide", 58, _cam((1.7, 1.55, 2.5), (1.5, 1.45, 2.3), (0.15, 0.75, -0.3), fov=34),
+           [(0.0, _aw(x=0.25, z=-0.2, bob=BED_Y, hands=N_FIDGET, look_up=-0.15)),
+            (2.4, _aw(x=0.25, z=-0.2, bob=BED_Y, hands=N_FIDGET, look_up=-0.2, head_turn=-0.3))],
+           BED3, "まだ、起きてる", extra=_fidget),
+    _night("4_ghost", 53, _cam((0.0, 1.55, 3.9), (0.0, 1.5, 3.6), (0.0, 0.95, 0.0), fov=34),
+           [(0.0, _aw(bob=0.75, hands=N_SWIM, lean=0.25, wiggle=0.04)),
+            (2.2, _aw(bob=0.8, hands=N_SWIM, lean=0.3, wiggle=0.04, head_tilt=0.2))],
+           GHOST_LOOK, "理由は、とくにない", extra=_float),
+    _night("5_snack", 58, _cam((0.1, 0.8, 2.9), (0.1, 0.76, 2.6), (0.1, 0.55, -0.1), fov=32),
+           [(0.0, _aw(x=0.1, z=-0.1, hands=G_HUG, props=("nightcap", "snack"))),
+            (2.4, _aw(x=0.1, z=-0.1, hands=G_HUG, props=("nightcap", "snack")))],
+           TV_ROOM, "おやつ、ちょっとだけ……", extra=_munch, sfx=[(0.4, "pop", 0.25)]),
+    _night("6_back", 48, _cam((2.3, 1.75, 3.6), (2.1, 1.65, 3.3), (-0.1, 0.5, -0.8), fov=36),
+           [(0.0, _aw(x=0.1, z=-0.05, yaw=math.pi, hands=G_HUG, props=("nightcap", "snack"))),
+            (2.0, _aw(x=0.1, z=-0.05, yaw=math.pi, hands=G_HUG, props=("nightcap", "snack")))],
+           TV_ROOM, "まだ、起きてる", extra=_munch),
+    _night("7_phone", 62, _cam((0.7, 1.15, 2.9), (0.55, 1.1, 2.6), (0.25, 0.88, -0.2), fov=32),
+           [(0.0, _aw(x=0.25, z=-0.2, bob=BED_Y, hands=N_PHONE, props=("nightcap", "phone"), look_up=-0.4, lean=0.15)),
+            (1.4, _aw(x=0.25, z=-0.2, bob=BED_Y, hands=N_PHONE, props=("nightcap", "phone"), look_up=-0.4, lean=0.18,
+                      blink=0.0)),
+            (1.6, _aw(x=0.25, z=-0.2, bob=BED_Y, hands=N_PHONE, props=("nightcap", "phone"), look_up=-0.4, lean=0.18)),
+            (2.6, _aw(x=0.25, z=-0.2, bob=BED_Y, hands=N_PHONE, props=("nightcap", "phone"), look_up=-0.45, lean=0.2,
+                      head_tilt=0.15))],
+           BED3, "睡眠リズム、こわれた", sfx=[(1.0, "pop", 0.2)]),
+    _night("8_void", 62, _cam((0.0, 1.25, 4.4), (0.0, 1.2, 3.9), (0.0, 1.2, 0.0), fov=32),
+           [(0.0, _aw(hands=G_SPREAD)), (2.6, _aw(hands=G_CHEEK))],
+           VOID, "ねむれない夜を、ただよう", extra=_spin, sfx=[(0.2, "whoosh", 0.4)]),
+    Shot("9_clones", 53, _cam((0.0, 1.6, 4.4), (0.3, 1.5, 3.9), (0.0, 0.9, -0.8), fov=38), _clones, GREY_VOID,
+         lines=[Line(None, "考えごとが、ふえていく", 0.0, 53 / FPS - 0.02, style="lyricink")]),
+    _night("10_sleepy", 67, _cam((0.75, 1.15, 2.5), (0.6, 1.12, 2.1), (0.25, 1.0, -0.2), fov=32),
+           [(0.0, _aw(x=0.25, z=-0.2, bob=BED_Y, hands=G_CLASP, expression="smug", blink=0.9)),
+            (1.2, _aw(x=0.25, z=-0.2, bob=BED_Y, hands=G_CLASP, expression="smug", blink=0.6, head_tilt=0.2, lean=0.08)),
+            (1.9, _aw(x=0.25, z=-0.2, bob=BED_Y, hands=G_CLASP, expression="normal", blink=0.0, head_tilt=0.3, lean=0.12)),
+            (2.05, _aw(x=0.25, z=-0.2, bob=BED_Y, hands=G_CLASP, expression="normal", blink=0.0, head_tilt=0.3, lean=0.12)),
+            (2.2, _aw(x=0.25, z=-0.2, bob=BED_Y, hands=G_SPREAD, expression="normal", blink=1.0, eye_size=1.3, head_tilt=0.0)),
+            (2.8, _aw(x=0.25, z=-0.2, bob=BED_Y, hands=G_SPREAD, expression="normal", blink=1.0, eye_size=1.3))],
+           BED3, "あしたは早くねる（たぶん）", extra=_wake_up, sfx=[(2.1, "shock", 0.5)]),
+]
+
+
 SCENES = {"snow": SNOW_SHOTS, "renren": RENREN_SHOTS, "renren_sheet": RENREN_SHEET,
           "aiai_sheet": AIAI_SHEET, "lala_sheet": LALA_SHEET,
           "kokoron_sheet": KOKORON_SHEET, "cast_sheet": CAST_SHEET,
           "bento": BENTO_SHOTS, "date": DATE_SHOTS, "seasons": SEASON_SHOTS, "warm": WARM_SHOTS,
           "bye": BYE_SHOTS, "push": PUSH_SHOTS,
-          "reply": REPLY_SHOTS, "sing": SING_SHOTS, "love": LOVE_SHOTS, "peek": PEEK_SHOTS}
+          "reply": REPLY_SHOTS, "sing": SING_SHOTS, "love": LOVE_SHOTS, "peek": PEEK_SHOTS, "night": NIGHT_SHOTS}
 
 
 # 作品ごとのBGM（曲調, シード）。曲調の一覧は `python music.py`
 SCENE_MUSIC = {"snow": ("snow", 1), "renren": ("sunny", 1), "bento": ("kitchen", 1),
-               "date": ("romance", 1), "seasons": ("sunny", 1), "warm": ("snow", 2), "bye": ("romance", 2), "push": ("mischief", 2), "reply": ("lullaby", 1), "sing": ("snow", 3), "love": ("romance", 3), "peek": ("kitchen", 3)}
+               "date": ("romance", 1), "seasons": ("sunny", 1), "warm": ("snow", 2), "bye": ("romance", 2), "push": ("mischief", 2), "reply": ("lullaby", 1), "sing": ("snow", 3), "love": ("romance", 3), "peek": ("kitchen", 3), "night": ("lullaby", 2)}
 CURRENT = "snow"
 
 
