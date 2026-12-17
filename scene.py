@@ -1678,17 +1678,161 @@ NIGHT_SHOTS = [
 ]
 
 
+# ---------------------------------------------------------------- 四コマ「ひなたぼっこ」（こころんくん × みんな）
+# 縁側でこころんくんがぽわわ〜ん → あいあいちゃんが寄りそう → れんれんくん・ララちゃんもあくび → みんなでおひるね
+
+WOOD = (0.84, 0.64, 0.42)
+WOOD_D = (0.6, 0.42, 0.26)
+SHOJI = (1.0, 0.97, 0.86)
+
+
+def _engawa():
+    b = [((0.0, 0.2, 0.0), (3.4, 0.04, 0.75), WOOD, 0.01),                  # 縁側の板
+         ((0.0, 0.08, 0.72), (3.4, 0.08, 0.03), WOOD_D, 0.01),              # 縁側の前の横木
+         ((0.0, 1.4, -0.95), (3.6, 1.2, 0.05), (0.88, 0.78, 0.62), 0.0),    # 奥の壁
+         ((0.0, 0.3, -0.86), (3.6, 0.06, 0.06), WOOD_D, 0.01),              # 敷居
+         ((0.0, 2.05, -0.86), (3.6, 0.06, 0.06), WOOD_D, 0.01),             # 鴨居
+         ((0.7, 0.03, 1.15), (0.32, 0.05, 0.2), (0.7, 0.7, 0.68), 0.04),    # くつぬぎ石
+         ((2.6, 0.08, 0.6), (0.06, 0.12, 0.06), WOOD_D, 0.01),              # 縁側の脚
+         ((-2.6, 0.08, 0.6), (0.06, 0.12, 0.06), WOOD_D, 0.01)]
+    for i, x in enumerate((-2.25, -1.35, -0.45, 0.45, 1.35, 2.25)):          # 障子（明るく光る紙）
+        b.append(((x, 1.18, -0.87), (0.42, 0.82, 0.02), SHOJI, 0.0, True))
+        b.append(((x - 0.45, 1.18, -0.85), (0.035, 0.86, 0.04), WOOD_D, 0.005))   # 障子の枠（縦）
+        for y in (0.65, 1.18, 1.7):                                               # 障子の桟（横）
+            b.append(((x, y, -0.85), (0.42, 0.012, 0.015), WOOD, 0.0))
+        b.append(((x, 1.18, -0.85), (0.012, 0.82, 0.015), WOOD, 0.0))
+    return tuple(b)
+
+
+HINATA = Look(sun_dir=(0.55, 0.55, 0.62), sun_col=(1.0, 0.9, 0.7), sky_top=(1.25, 1.12, 0.9),
+              sky_horizon=(1.3, 1.2, 0.95), fog_col=(1.0, 0.92, 0.76), fog_density=0.015, snow_amount=0,
+              particle_kind="none", ground_col=(0.62, 0.74, 0.42), ground_amp=0.0, trees=False, snowy=False,
+              outline=True, toon=0.65, wind=0.0, ambience="day", boxes=_engawa())
+DECK_Y = 0.24   # 縁側の板の上に座る高さ
+
+
+def _breathe(c, t, ph=0.0, amt=0.02):
+    c.squash = (c.squash or 1.0) * (1 + amt * math.sin(t * 1.6 + ph))
+    return c
+
+
+def _snooze_k(t, ph=0.0, lean=-0.72):
+    """あおむけにごろん（ひなたぼっこ中のこころんくん）"""
+    k = kokoron(x=0.15, z=-0.05, bob=DECK_Y, lean=lean + 0.03 * math.sin(t * 1.6 + ph), blush=0.5, expression="sleepy")
+    return _breathe(k, t, ph, 0.025)
+
+
+def _h1_cam(u):
+    e = smooth(u)
+    return Camera(pos=(lerp(0.75, 0.55, e), lerp(1.75, 1.65, e), lerp(2.5, 2.2, e)), target=(0.1, 0.5, -0.15), fov=38)
+
+
+def _h1_char(u):
+    return _snooze_k(u * 167 / FPS)
+
+
+def _h2_cam(u):
+    e = smooth(u)
+    return Camera(pos=(lerp(0.2, 0.0, e), 1.5, lerp(3.4, 3.1, e)), target=(-0.15, 0.55, -0.1), fov=38)
+
+
+def _h2_char(u):
+    t = u * 191 / FPS
+    arrive = smooth(t / 2.2)
+    walking = t < 2.2
+    sit = smooth((t - 2.3) / 0.4)
+    snug = smooth((t - 4.2) / 1.0)
+    if walking:
+        a = aiai(x=lerp(-1.9, -0.55, arrive), z=0.05, bob=DECK_Y, yaw=lerp(0.9, 0.3, arrive),
+                 expression="happy", blink=1.0, **{k: v for k, v in biped_walk(t, hz=1.7).items() if k != "bob"})
+        a.bob = DECK_Y + biped_walk(t, hz=1.7)["bob"]
+    else:
+        a = aiai(x=-0.5 + 0.08 * snug, z=0.05, bob=DECK_Y, pose="sit" if sit > 0.5 else "stand", yaw=0.3 - 0.15 * snug,
+                 expression="happy" if snug < 0.5 else "normal", blink=1.0 if snug < 0.5 else 0.0,
+                 head_tilt=-0.35 * snug, blush=0.4 + 0.2 * snug, mouth_open=0.0)
+        if snug > 0.5:
+            _breathe(a, t, 1.0)
+    return [_snooze_k(t), a]
+
+
+def _h3_cam(u):
+    e = smooth(u)
+    return Camera(pos=(lerp(0.3, 0.15, e), 1.6, lerp(4.3, 3.9, e)), target=(0.0, 0.55, -0.1), fov=38)
+
+
+def _yawn(t, t0, dur=2.2):
+    """あくび：口が大きく開いて、目をぎゅっ"""
+    x = (t - t0) / dur
+    return 0.0 if not 0 < x < 1 else math.sin(math.pi * x) ** 0.6
+
+
+def _h3_char(u):
+    t = u * 191 / FPS
+    yl, yr = _yawn(t, 0.6, 2.6), _yawn(t, 4.4, 2.4)
+    la = lala(x=1.0, z=0.0, bob=DECK_Y, yaw=-0.3, expression="normal", blink=0.0 if yl > 0.2 else _blink(t, 3.4, 1.2),
+              mouth_open=0.95 * yl if yl > 0 else 0.0, arm_raise=yl, tail_wag=0.2 * math.sin(t * 1.5), blush=0.3)
+    la.hands = (None, (-0.3, 0.6 + 0.45 * yl, 0.05)) if yl > 0 else None    # 片手をのばして、うーん
+    r = renren(x=-1.05, z=0.0, bob=DECK_Y, yaw=0.3, blink=0.0 if yr > 0.15 else _blink(t, 2.9),
+               mouth_open=0.9 * yr, blush=0.3, tail_wag=0.15 * math.sin(t * 2), ear_droop=0.3 * yr)
+    if yr > 0:
+        r.hands = ((0.1, 0.62, 0.3), None)    # 手で口をおさえて、ふわぁ
+    a = aiai(x=-0.42, z=0.05, bob=DECK_Y, pose="sit", yaw=0.15, blink=0.0, head_tilt=-0.35, blush=0.5)
+    k = kokoron(x=0.3, z=-0.05, bob=DECK_Y, lean=-0.35, blush=0.5)
+    return [r, _breathe(a, t, 1.0), _breathe(k, t, 0.0, 0.025), la]
+
+
+def _h4_cam(u):
+    e = smooth(u)
+    return Camera(pos=(lerp(0.0, 0.15, e), lerp(1.6, 1.7, e), lerp(4.1, 4.5, e)), target=(0.0, 0.5, -0.1), fov=38)
+
+
+def _h4_char(u):
+    t = u * 239 / FPS
+    r = renren(x=-1.05, z=0.0, bob=DECK_Y, yaw=0.3, blink=0.0, head_tilt=-0.3, blush=0.5, ear_droop=0.4)
+    a = aiai(x=-0.42, z=0.05, bob=DECK_Y, pose="sit", yaw=0.15, blink=0.0, head_tilt=-0.3, blush=0.5)
+    k = kokoron(x=0.15, z=-0.05, bob=DECK_Y, lean=-0.3, blush=0.5)
+    la = lala(x=0.72, z=0.0, bob=DECK_Y, yaw=-0.3, blink=0.0, mouth_open=0.0, head_tilt=0.3, blush=0.5,
+              expression="normal", tail_wag=0.1 * math.sin(t))
+    return [_breathe(r, t, 0.3), _breathe(a, t, 1.4), _breathe(k, t, 0.0, 0.025), _breathe(la, t, 2.2)]
+
+
+HINATA_SHOTS = [
+    Shot("1_powawa", 168, _h1_cam, _h1_char, HINATA, music="healing", lines=[
+        Line(None, "ぽかぽか日和の 縁側", 0.0, 3.0, style="caption"),
+        Line(None, "", 0.0, 7.0, style="warm"), Line(None, "", 0.0, 7.0, style="flowers"),
+        Line(None, "ぽわわ〜ん", 0.3, 6.8, style="onoma"),
+        Line("kokoron", "（ぽわわ〜ん）お日様…… あったかいなぁ…… むにゃ……", 1.2, 6.8),
+    ]),
+    Shot("2_aiai", 192, _h2_cam, _h2_char, HINATA, sfx=[(2.4, "poyon", 0.5)], lines=[
+        Line(None, "", 0.0, 8.0, style="warm"), Line("kokoron", "", 0.0, 8.0, style="glow"),
+        Line("aiai", "ふふ、こころんくん、気持ちよさそう……", 0.4, 3.9),
+        Line("aiai", "私も、ちょっとだけ……", 4.1, 7.8),
+        Line("aiai", "", 4.6, 7.8, style="hearts"),
+    ]),
+    Shot("3_yawn", 192, _h3_cam, _h3_char, HINATA, lines=[
+        Line(None, "", 0.0, 8.0, style="warm"), Line("kokoron", "", 0.0, 8.0, style="glow"),
+        Line("lala", "……たまには、こういうのも 悪くないわね……（あくび）", 0.4, 4.3),
+        Line("renren", "……なんか、眠くなってきたな……", 4.4, 7.8),
+    ]),
+    Shot("4_zzz", 240, _h4_cam, _h4_char, HINATA, music="lullaby", lines=[
+        Line(None, "", 0.0, 10.0, style="warm"), Line(None, "", 0.0, 10.0, style="flowers"),
+        Line("kokoron", "", 0.0, 10.0, style="glow"),
+        Line("kokoron", "", 0.3, 10.0, style="zzz"),
+        Line("narrator", "こころんくんの周りは、いつもポカポカ。幸せの おすそ分けだね。", 1.6, 9.6, style="subtitle"),
+    ]),
+]
+
 SCENES = {"snow": SNOW_SHOTS, "renren": RENREN_SHOTS, "renren_sheet": RENREN_SHEET,
           "aiai_sheet": AIAI_SHEET, "lala_sheet": LALA_SHEET,
           "kokoron_sheet": KOKORON_SHEET, "cast_sheet": CAST_SHEET,
           "bento": BENTO_SHOTS, "date": DATE_SHOTS, "seasons": SEASON_SHOTS, "warm": WARM_SHOTS,
           "bye": BYE_SHOTS, "push": PUSH_SHOTS,
-          "reply": REPLY_SHOTS, "sing": SING_SHOTS, "love": LOVE_SHOTS, "peek": PEEK_SHOTS, "night": NIGHT_SHOTS}
+          "reply": REPLY_SHOTS, "sing": SING_SHOTS, "love": LOVE_SHOTS, "peek": PEEK_SHOTS, "night": NIGHT_SHOTS, "hinata": HINATA_SHOTS}
 
 
 # 作品ごとのBGM（曲調, シード）。曲調の一覧は `python music.py`
 SCENE_MUSIC = {"snow": ("snow", 1), "renren": ("sunny", 1), "bento": ("kitchen", 1),
-               "date": ("romance", 1), "seasons": ("sunny", 1), "warm": ("snow", 2), "bye": ("romance", 2), "push": ("mischief", 2), "reply": ("lullaby", 1), "sing": ("snow", 3), "love": ("romance", 3), "peek": ("kitchen", 3), "night": ("lullaby", 2)}
+               "date": ("romance", 1), "seasons": ("sunny", 1), "warm": ("snow", 2), "bye": ("romance", 2), "push": ("mischief", 2), "reply": ("lullaby", 1), "sing": ("snow", 3), "love": ("romance", 3), "peek": ("kitchen", 3), "night": ("lullaby", 2), "hinata": ("healing", 3)}
 CURRENT = "snow"
 
 
