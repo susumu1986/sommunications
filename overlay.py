@@ -335,7 +335,7 @@ def draw_credit(img, names):
 
 
 EFFECTS = ("shiver", "breath", "glow", "warm", "surprise", "burst", "gloom", "sweat", "tears", "sparkle",
-           "phone", "pikon", "caption", "clock", "notes")   # セリフではない演出（Line の style に指定）
+           "phone", "pikon", "caption", "clock", "notes", "lyric")   # セリフではない演出（Line の style に指定）
 
 
 def _fade(t_in, t_out, a=0.3, b=0.4):
@@ -619,6 +619,29 @@ def draw_caption(img, text, k):
     img.alpha_composite(layer)
 
 
+LYRIC_COL = (236, 72, 128)
+
+
+def draw_lyric(img, text, t_in, k):
+    """画面上の歌詞テロップ（中央・ピンク・白ふち）。1文字ずつ出てくる。"""
+    W, H = img.size
+    layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    f = font(int(min(W, H) / 13))
+    n = max(1, min(len(text), int(t_in / 0.07) + 1))
+    shown = text[:n]
+    full = f.getlength(text)
+    x, y = W / 2 - full / 2, H * 0.1
+    sw = max(3, int(f.size * 0.14))
+    for i, ch in enumerate(shown):   # ハートだけ少し弾ませる
+        dy = -f.size * 0.12 * abs(math.sin(t_in * 6)) if ch in "♡♥" else 0
+        d.text((x + f.getlength(text[:i]), y + dy), ch, font=f, fill=LYRIC_COL + (255,),
+               stroke_width=sw, stroke_fill=(255, 255, 255, 255))
+    if k < 1:
+        layer.putalpha(layer.getchannel("A").point(lambda v: int(v * k)))
+    img.alpha_composite(layer)
+
+
 def draw_clock(img, text, k, t):
     """壁掛け時計（text="2:00" の形で時刻）"""
     W, H = img.size
@@ -676,6 +699,9 @@ def draw_effects(out, lines, heads, t_local):
             continue
         if ln.style == "caption":
             draw_caption(out, ln.text, k)
+            continue
+        if ln.style == "lyric":
+            draw_lyric(out, ln.text, t_in, k)
             continue
         if ln.style == "clock":
             draw_clock(out, ln.text, k, t_local)

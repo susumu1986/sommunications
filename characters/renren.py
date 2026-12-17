@@ -13,6 +13,8 @@ F = np.float32
 # マテリアルID（renderer側のIDと重ならない番号）
 HEAD, EAR, BODY, ARM, LEG, FOOT, TAIL, EYE, NOSE = range(20, 29)
 BOW = 35  # 蝶ネクタイ（props=("bowtie",)）
+HEART = 40  # 両手で抱えるハート（props=("heart",)）
+HEART_COL = np.array((0.96, 0.42, 0.62), F)
 PHONE = 36  # スマホ（props=("phone",)。おすわりで arm_raise≈1 のとき両手で持つ）
 PHONE_CASE = np.array((0.96, 0.62, 0.72), F)
 PHONE_SCREEN = np.array((0.80, 0.93, 1.0), F)
@@ -164,6 +166,7 @@ class Renren:
 
     mats = MATS
     outline_mats = MATS
+    EAR_A_R, EAR_B_R = EAR_A, EAR_B   # 耳（ear_droop で耳先を動かす）
 
     def __init__(self, c, ground_height):
         self.c = c
@@ -179,8 +182,30 @@ class Renren:
             self.mats = self.outline_mats = tuple(self.mats) + (BOW,)
         if "phone" in c.props:
             self.mats = self.outline_mats = tuple(self.mats) + (PHONE,)
+        if "heart" in c.props:
+            self.mats = self.outline_mats = tuple(self.mats) + (HEART,)
         self.L = layout(c)
-        self.center = self.o + self.up * (0.55 + 0.1 * (c.pose == "stand")) * self.S * c.squash
+        hands = getattr(c, "hands", None)
+        if hands:   # 手先を好きな位置へ（細かいしぐさ用）
+            for i, tgt in enumerate(hands[:len(self.L["arms"])]):
+                if tgt is not None:
+                    a = self.L["arms"][i]
+                    self.L["arms"][i] = (a[0], tuple(tgt), a[2], a[3])
+        # 体を前に倒す（lean）：足元の少し前を支点に回す
+        self.lean = getattr(c, "lean", 0.0)
+        self.lean_piv = np.array((0.0, 0.0, 0.22), F)
+        cy = (0.55 + 0.1 * (c.pose == "stand")) * c.squash
+        ly = cy * math.cos(self.lean) + 0.22 * math.sin(self.lean)
+        lz = cy * math.sin(self.lean) - 0.22 * math.cos(self.lean) + 0.22
+        self.center = self.o + (self.up * ly + self.f * lz) * self.S
+        # 耳を垂らす：付け根を中心に、耳先を外側・下へ回す
+        droop = getattr(c, "ear_droop", 0.0) * 1.35
+        ea, eb = np.array(self.EAR_A_R, F), np.array(self.EAR_B_R, F)
+        v = eb - ea
+        cd, sd = math.cos(droop), math.sin(droop)
+        self.ear_b = tuple(ea + np.array((v[0] * cd + v[1] * sd, -v[0] * sd + v[1] * cd, v[2] - 0.04 * droop), F))
+        self.eye_size = getattr(c, "eye_size", 1.0)
+        self.yaw_h = getattr(c, "head_turn", 0.0)
         self.bound = 0.8 * self.S
         # 頭の回転（見上げる・首かしげ）
         self.pitch = 0.35 * c.look_up
@@ -203,6 +228,12 @@ class Renren:
         q[:, 1] /= self.sq
         q[:, 0] *= s
         q[:, 2] *= s
+        if self.lean:
+            cl, sl = math.cos(self.lean), math.sin(self.lean)
+            v = q - self.lean_piv
+            y = v[:, 1] * cl + v[:, 2] * sl
+            z = -v[:, 1] * sl + v[:, 2] * cl
+            q = np.stack([v[:, 0], y, z], -1) + self.lean_piv
         return q
 
     def dist_scale(self):
@@ -218,6 +249,9 @@ class Renren:
         cr, sr = math.cos(self.roll), math.sin(self.roll)
         x = v[:, 0] * cr - y * sr
         y2 = v[:, 0] * sr + y * cr
+        if self.yaw_h:
+            cy_, sy_ = math.cos(self.yaw_h), math.sin(self.yaw_h)
+            x, z = x * cy_ - z * sy_, x * sy_ + z * cy_
         return np.stack([x, y2, z], -1) + piv
 
     def tail_center(self):
@@ -230,7 +264,7 @@ class Renren:
         head = ellipsoid(h, HEAD_C, HEAD_R)
         head = smin(head, ellipsoid(hm, CHEEK_C, CHEEK_R), 0.06)
         head = smin(head, ellipsoid(h, MUZZLE_C, MUZZLE_R), 0.05)
-        ear, _ = round_cone(hm, EAR_A, EAR_B, EAR_RA, EAR_RB, zscale=2.2)
+        ear, _ = round_cone(hm, EAR_A, self.ear_b, EAR_RA, EAR_RB, zscale=2.2)
 
         L = self.L
         body = ellipsoid(q, *L["body"])
@@ -248,7 +282,7 @@ class Renren:
             if op <= 0.12:
                 continue  # 閉じ目は線で描く（色付けで処理）
             ec = (EYE_C[0] * side, EYE_C[1], EYE_C[2])
-            er = (EYE_R[0], EYE_R[1] * op, EYE_R[2])
+            er = (EYE_R[0] * self.eye_size, EYE_R[1] * op * self.eye_size, EYE_R[2])
             eyes = np.minimum(eyes, ellipsoid(h, ec, er))
         nose = ellipsoid(h, NOSE_C, NOSE_R)
         return [head, ear, body, arm, leg, foot, tail], eyes, nose
@@ -272,6 +306,9 @@ class Renren:
         if "phone" in self.c.props:
             parts.append(self.phone(q)[0])
             mats.append(PHONE)
+        if "heart" in self.c.props:
+            parts.append(self.heart(q))
+            mats.append(HEART)
         for d_, m_ in self.extras(q):   # 継承したキャラの小物（サンタ帽・マフラーなど）
             parts.append(d_)
             mats.append(m_)
@@ -309,6 +346,21 @@ class Renren:
         c = np.tile(PHONE_CASE, (sel.sum(), 1))
         c[screen] = PHONE_SCREEN
         col[sel] = c
+
+    def heart_at(self):
+        """ハートの中心：両手の真ん中の少し前。"""
+        a, b = self.L["arms"][0][1], self.L["arms"][1][1]
+        return ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + 0.02, max(a[2], b[2]) + 0.06)
+
+    def heart(self, q):
+        """両手で抱える、ぷっくりしたハート。"""
+        c = np.array(self.heart_at(), F)
+        v = (q - c) * np.array((1, 1, 1.9), F)   # 前後は薄く
+        k = 1.0 / 1.9
+        x = np.abs(v[:, 0])
+        lobe = _len(np.stack([x - 0.075, v[:, 1] - 0.03, v[:, 2]], -1)) - 0.095
+        tip, _ = round_cone(np.stack([x, v[:, 1], v[:, 2]], -1), (0.06, 0.0, 0.0), (0.0, -0.15, 0.0), 0.085, 0.012)
+        return smin(lobe, tip, 0.04) * k
 
     def bowtie(self, h):
         """あごの下の蝶ネクタイ（舞台用）。"""
@@ -375,8 +427,8 @@ class Renren:
 
         # 耳の内側
         isE = mat == EAR
-        _, eh = round_cone(mirror(h), EAR_A, EAR_B, EAR_RA, EAR_RB, zscale=2.2)
-        axis_x = EAR_A[0] + (EAR_B[0] - EAR_A[0]) * eh
+        _, eh = round_cone(mirror(h), EAR_A, self.ear_b, EAR_RA, EAR_RB, zscale=2.2)
+        axis_x = EAR_A[0] + (self.ear_b[0] - EAR_A[0]) * eh
         rad = EAR_RA + (EAR_RB - EAR_RA) * eh
         inner = (np.abs(ax - axis_x) < 0.55 * rad) & (eh > 0.12)
         paint(isE & inner & (nl[:, 2] > 0.25), CREAM)
@@ -415,7 +467,7 @@ class Renren:
         for side in (1, -1):
             ex, ey = EYE_C[0] * side, EYE_C[1]
             sel = isEye & (np.sign(h[:, 0]) == side)
-            dx, dy = h[:, 0] - ex, h[:, 1] - ey
+            dx, dy = (h[:, 0] - ex) / self.eye_size, (h[:, 1] - ey) / self.eye_size
             paint(sel, EYE_DARK)
             paint(sel, EYE_LIGHT, 0.6 * _ss(0.0, -0.06, dy))
             hl = ((dx + 0.02) ** 2 + (dy - 0.025) ** 2) < 0.022 ** 2
@@ -425,6 +477,12 @@ class Renren:
             paint(sel & spark, (1.0, 0.85, 0.5))
         col[mat == NOSE] = NOSE_COL
         col[mat == BOW] = BOW_COL
+        isHt = mat == HEART
+        if isHt.any():
+            hc = np.array(self.heart_at(), F)
+            hv = q - hc
+            col[isHt] = HEART_COL
+            paint(isHt & (((hv[:, 0] + 0.07) ** 2 + (hv[:, 1] - 0.06) ** 2) < 0.03 ** 2) & (nl[:, 2] > 0.3), (1.0, 0.85, 0.92))
         self.paint_phone(q, mat, col)
         if self.c.expression == "smug":
             half_lid(col, h, mat == EYE, EYE_C, ORANGE, LINE)

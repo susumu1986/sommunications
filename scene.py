@@ -51,6 +51,12 @@ class Character:
     props: tuple = ()        # 小物（ララちゃん: "witch_hat"）
     hold: tuple = None       # 手をつなぐ：(side, x, y, z) 片腕の手先をこの位置（キャラのローカル座標）へ。hold_hands() で計算
     blush: float = 0.0       # 照れ（0〜1）：ほっぺが濃く大きくなり、1に近いと「///」の線
+    # ---- 細かい動作（れんれんくん系のキャラ）
+    hands: tuple = None      # 手先の位置 (右手, 左手)。それぞれローカル座標 (x,y,z) か None（ふだんの位置）
+    head_turn: float = 0.0   # 首を左右に向ける（ラジアン、+でキャラの左＝画面の右）
+    lean: float = 0.0        # 体ごと前に倒す（ラジアン。1.4でうつぶせ）
+    ear_droop: float = 0.0   # 耳を垂らす（0〜1。しょんぼり）
+    eye_size: float = 1.0    # 目の大きさ（0.5で点目）
 
 
 @dataclass
@@ -1271,17 +1277,185 @@ SING_SHOTS = [
 ]
 
 
+# ---------------------------------------------------------------- れんれんくんの「I love you」（細かいしぐさの見本）
+# 参考動画（TikTok）の構成だけを参考に、絵・動き・曲はすべてオリジナルで作っています。
+
+PINK_STUDIO = Look(sun_dir=(-0.3, 0.7, 0.8), sun_col=(1.3, 1.22, 1.22), sky_top=(1.22, 0.74, 0.92),
+                   sky_horizon=(1.33, 1.16, 1.22), fog_col=(1.3, 1.08, 1.16), fog_density=0.03, snow_amount=0,
+                   particle_kind="none", ground_col=(1.0, 0.8, 0.87), ground_amp=0.0, trees=False, snowy=False,
+                   outline=True, toon=0.75, wind=0.0, ambience="quiet")
+WHITE_STUDIO = Look(sun_dir=(-0.3, 0.7, 0.8), sun_col=(1.35, 1.33, 1.3), sky_top=(1.33, 1.33, 1.35),
+                    sky_horizon=(1.36, 1.36, 1.36), fog_col=(1.34, 1.34, 1.35), fog_density=0.05, snow_amount=0,
+                    particle_kind="none", ground_col=(1.0, 1.0, 1.0), ground_amp=0.0, trees=False, snowy=False,
+                    outline=True, toon=0.75, wind=0.0, ambience="quiet")
+
+# しぐさ（おすわりの手先の位置。ローカル座標、(右手, 左手)）
+G_DOWN = ((0.10, 0.10, 0.20), (-0.10, 0.10, 0.20))
+G_SPREAD = ((0.36, 0.28, 0.16), (-0.36, 0.28, 0.16))      # 両手を横にひろげる
+G_CLASP = ((0.035, 0.36, 0.31), (-0.035, 0.36, 0.31))     # 胸の前で手を合わせる
+G_PRAY = ((0.03, 0.46, 0.33), (-0.03, 0.46, 0.33))        # あごの下でお願い
+G_CHEEK = ((0.25, 0.55, 0.23), (-0.25, 0.55, 0.23))       # 両手でほっぺを包む
+G_BANZAI = ((0.36, 0.80, 0.12), (-0.36, 0.80, 0.12))      # ばんざい
+G_FHEART = ((0.07, 0.56, 0.34), (-0.20, 0.22, 0.24))      # 指ハート（右手をほっぺの横に）
+G_WAVE = ((0.42, 0.70, 0.12), (-0.10, 0.14, 0.22))        # 片手をふる
+G_HUG = ((0.15, 0.33, 0.27), (-0.15, 0.33, 0.27))         # ハートを抱える
+G_FLOP = ((0.22, 0.32, 0.36), (-0.22, 0.32, 0.36))        # うつぶせで手を前に
+
+
+KF_DEFAULT = {"eye_size": 1.0, "squash": 1.0, "blink": 1.0}
+
+
+def _kf(t, keys):
+    """キーフレーム [(秒, {値}), ...] をなめらかにつなぐ。hands はタプルのまま補間する。"""
+    if t <= keys[0][0]:
+        return dict(keys[0][1])
+    for (t0, a), (t1, b) in zip(keys, keys[1:]):
+        if t <= t1:
+            e = smooth((t - t0) / max(t1 - t0, 1e-6))
+            out = dict(a)
+            for k, v in b.items():
+                if k not in a and isinstance(v, (int, float)) and not isinstance(v, bool):
+                    out[k] = lerp(KF_DEFAULT.get(k, 0.0), v, e)
+                elif k not in a:
+                    out[k] = v
+                elif k == "hands":
+                    out[k] = tuple(lerp3(x, y, e) for x, y in zip(a[k], v))
+                elif isinstance(v, (int, float)) and not isinstance(v, bool):
+                    out[k] = lerp(a[k], v, e)
+                else:
+                    out[k] = v if e > 0.5 else a[k]
+            return out
+    return dict(keys[-1][1])
+
+
+def _wiggle(hands, t, amp=0.03, speed=7.0, alt=True):
+    """手先を小きざみに揺らす（ふる・ぱたぱた）。"""
+    out = []
+    for i, h in enumerate(hands):
+        ph = speed * t + (math.pi if (alt and i) else 0.0)
+        out.append((h[0] + amp * math.sin(ph), h[1] + amp * 0.6 * abs(math.cos(ph)), h[2]))
+    return tuple(out)
+
+
+L_BEAT = 60 / 92
+
+
+def _love(keys, extra=None):
+    """キーフレームとリズムから、れんれんくんを作る関数（u→Character）。"""
+    def f(u, frames):
+        t = u * (frames - 1) / FPS
+        k = _kf(t, keys)
+        beat = math.sin(t * math.pi / L_BEAT)
+        wig = k.pop("wiggle", 0.0)
+        hands = k.pop("hands", G_DOWN)
+        if wig:
+            hands = _wiggle(hands, t, amp=wig)
+        base = dict(pose="sit", radius=0.5, tail_wag=0.7 * math.sin(t * 9), head_tilt=0.06 * beat,
+                    blink=_blink(t, 2.7), blush=0.4, hands=hands, bob=0.012 * abs(beat))
+        if k.pop("shake", 0.0) > 0.5:     # ぷるぷる（しょんぼり）
+            base["x"] = 0.006 * math.sin(t * 60)
+        tilt_add = k.pop("tilt", 0.0)
+        base.update(k)
+        base["head_tilt"] = base["head_tilt"] + tilt_add
+        if base.get("expression") in ("happy",):
+            base["blink"] = 1.0
+        if extra:
+            extra(t, base)
+        return renren(**base)
+    return f
+
+
+def _cam(pos0, pos1, tgt, fov=30):
+    def c(u):
+        e = smooth(u)
+        return Camera(pos=lerp3(pos0, pos1, e), target=tgt, fov=fov)
+    return c
+
+
+def _shot(name, frames, cam, keys, look, lines=(), **kw):
+    fn = _love(keys, kw.pop("extra", None))
+    return Shot(name, frames, cam, lambda u, fn=fn, n=frames: fn(u, n), look, lines=list(lines), **kw)
+
+
+def _pop_up(t, b):   # うつぶせから「ぴょん！」と起き上がる弾み
+    if t < 0.5:
+        b["squash"] = 1.0 + 0.18 * math.sin(t / 0.5 * math.pi)
+        b["bob"] = 0.12 * math.sin(t / 0.5 * math.pi)
+
+
+MID = ((0.0, 0.78, 3.4), (0.0, 0.74, 3.0))
+LOVE_SHOTS = [
+    # A：ピンクの背景
+    _shot("A1_ilove", 86, _cam(*MID, (0, 0.6, 0)), [
+        (0.0, dict(hands=G_SPREAD, mouth_open=0.7, expression="normal", blush=0.5, wiggle=0.02)),
+        (1.0, dict(hands=G_SPREAD, mouth_open=0.5, expression="normal", blush=0.6, wiggle=0.02)),
+        (1.6, dict(hands=G_CLASP, mouth_open=0.0, expression="normal", blush=0.7, tilt=0.15, wiggle=0.0)),
+        (2.6, dict(hands=G_CHEEK, mouth_open=0.0, expression="happy", blush=1.0, tilt=-0.12, wiggle=0.0)),
+        (3.6, dict(hands=G_CHEEK, mouth_open=0.0, expression="happy", blush=1.0, tilt=0.12, wiggle=0.0)),
+    ], PINK_STUDIO, music="romance", lines=[Line(None, "I love …", 0.2, 3.58, style="lyric"),
+                                            Line("renren", "", 0.3, 1.4, style="hearts")]),
+    _shot("A2_iloveyou", 86, _cam((0.0, 0.8, 3.6), (0.0, 0.76, 3.2), (0, 0.66, 0)), [
+        (0.0, dict(hands=G_BANZAI, mouth_open=0.8, expression="happy", wiggle=0.05, look_up=0.2)),
+        (1.7, dict(hands=G_BANZAI, mouth_open=0.6, expression="happy", wiggle=0.05, look_up=0.2)),
+        (2.3, dict(hands=G_FHEART, mouth_open=0.0, expression="wink", wiggle=0.0, tilt=-0.18, blush=0.8)),
+        (3.6, dict(hands=G_FHEART, mouth_open=0.0, expression="wink", wiggle=0.0, tilt=-0.22, blush=0.9)),
+    ], PINK_STUDIO, lines=[Line(None, "I love you ♡", 0.0, 3.58, style="lyric"),
+                           Line("renren", "", 2.3, 3.5, style="hearts")], sfx=[(2.3, "twinkle", 0.5)]),
+    _shot("A3_cantlive", 77, _cam((0.0, 1.0, 6.4), (0.0, 0.95, 6.0), (0, 0.55, 0)), [
+        (0.0, dict(hands=G_CLASP, eye_size=0.5, ear_droop=0.0, look_up=-0.1, blush=0.3, shake=1.0)),
+        (1.0, dict(hands=G_CLASP, eye_size=0.5, ear_droop=0.85, look_up=-0.45, lean=0.12, blush=0.3, shake=1.0)),
+        (3.2, dict(hands=G_CLASP, eye_size=0.5, ear_droop=0.9, look_up=-0.5, lean=0.15, blush=0.3, shake=1.0)),
+    ], PINK_STUDIO, lines=[Line(None, "I can't live …", 0.1, 3.18, style="lyric")]),
+    _shot("A4_withoutyou", 86, _cam((0.0, 0.72, 2.4), (0.0, 0.72, 2.1), (0, 0.62, 0)), [
+        (0.0, dict(hands=G_CLASP, expression="normal", blush=0.9, mouth_open=0.0)),
+        (0.8, dict(hands=G_PRAY, expression="happy", blush=1.0, mouth_open=0.0, tilt=0.12)),
+        (2.4, dict(hands=G_PRAY, expression="happy", blush=1.0, mouth_open=0.5, tilt=-0.12)),
+        (3.6, dict(hands=G_PRAY, expression="happy", blush=1.0, mouth_open=0.3, tilt=0.1)),
+    ], PINK_STUDIO, lines=[Line(None, "without you ♡", 0.0, 3.58, style="lyric"),
+                           Line("renren", "", 1.0, 3.5, style="hearts")], sfx=[(1.0, "twinkle", 0.5)]),
+    # B：白い背景
+    _shot("B1_ilove", 77, _cam(*MID, (0, 0.6, 0)), [
+        (0.0, dict(hands=G_WAVE, mouth_open=0.6, expression="normal", wiggle=0.05, tilt=0.1)),
+        (1.6, dict(hands=G_WAVE, mouth_open=0.4, expression="happy", wiggle=0.05, tilt=0.1)),
+        (2.2, dict(hands=G_PRAY, mouth_open=0.0, expression="normal", wiggle=0.0, tilt=-0.08, blush=0.7)),
+        (3.2, dict(hands=G_PRAY, mouth_open=0.0, expression="normal", wiggle=0.0, tilt=-0.1, blush=0.7)),
+    ], WHITE_STUDIO, lines=[Line(None, "I love", 0.0, 3.18, style="lyric")]),
+    _shot("B2_iloveyou", 91, _cam((0.0, 0.78, 3.0), (0.0, 0.7, 2.0), (0, 0.56, 0)), [
+        (0.0, dict(hands=G_HUG, props=("heart",), eye_size=0.55, blush=0.6)),
+        (1.6, dict(hands=G_HUG, props=("heart",), eye_size=0.55, blush=0.8, tilt=0.12)),
+        (2.4, dict(hands=((0.12, 0.36, 0.25), (-0.12, 0.36, 0.25)), props=("heart",), eye_size=1.0,
+                   expression="happy", blush=1.0, tilt=-0.1)),
+        (3.8, dict(hands=((0.12, 0.36, 0.25), (-0.12, 0.36, 0.25)), props=("heart",), eye_size=1.0,
+                   expression="happy", blush=1.0, tilt=0.1)),
+    ], WHITE_STUDIO, lines=[Line(None, "I love you", 0.0, 3.78, style="lyric")], sfx=[(2.4, "poyon", 0.5)]),
+    _shot("B3_cantlive", 86, _cam((0.6, 1.3, 5.6), (0.5, 1.2, 5.2), (0, 0.4, 0.2)), [
+        (0.0, dict(hands=G_CLASP, eye_size=0.5, ear_droop=0.3, look_up=-0.2, blush=0.3)),
+        (0.9, dict(hands=G_DOWN, eye_size=0.5, ear_droop=0.8, look_up=-0.4, lean=0.35, blush=0.3)),
+        (2.0, dict(hands=G_FLOP, eye_size=0.5, ear_droop=1.0, look_up=-0.3, lean=1.3, blush=0.3, bob=-0.02)),
+        (3.6, dict(hands=G_FLOP, eye_size=0.5, ear_droop=1.0, look_up=-0.3, lean=1.32, blush=0.3, bob=-0.02, shake=1.0)),
+    ], WHITE_STUDIO, lines=[Line(None, "I can't live", 0.0, 3.58, style="lyric")], sfx=[(2.0, "boing", 0.4)]),
+    _shot("B4_withoutyou", 96, _cam((0.0, 0.78, 3.2), (0.0, 0.72, 2.6), (0, 0.62, 0)), [
+        (0.0, dict(hands=G_BANZAI, expression="happy", mouth_open=0.9, blush=1.0, wiggle=0.03)),
+        (1.4, dict(hands=G_BANZAI, expression="happy", mouth_open=0.7, blush=1.0, wiggle=0.03)),
+        (2.2, dict(hands=G_CHEEK, expression="happy", mouth_open=0.4, blush=1.0, tilt=0.15)),
+        (4.0, dict(hands=G_CHEEK, expression="happy", mouth_open=0.3, blush=1.0, tilt=-0.1)),
+    ], WHITE_STUDIO, extra=_pop_up, lines=[Line(None, "without you ♡", 0.0, 3.98, style="lyric"),
+                                           Line("renren", "", 0.6, 3.9, style="hearts")],
+          sfx=[(0.0, "whoosh", 0.5), (0.7, "twinkle", 0.5)]),
+]
+
+
 SCENES = {"snow": SNOW_SHOTS, "renren": RENREN_SHOTS, "renren_sheet": RENREN_SHEET,
           "aiai_sheet": AIAI_SHEET, "lala_sheet": LALA_SHEET,
           "kokoron_sheet": KOKORON_SHEET, "cast_sheet": CAST_SHEET,
           "bento": BENTO_SHOTS, "date": DATE_SHOTS, "seasons": SEASON_SHOTS, "warm": WARM_SHOTS,
           "bye": BYE_SHOTS, "push": PUSH_SHOTS,
-          "reply": REPLY_SHOTS, "sing": SING_SHOTS}
+          "reply": REPLY_SHOTS, "sing": SING_SHOTS, "love": LOVE_SHOTS}
 
 
 # 作品ごとのBGM（曲調, シード）。曲調の一覧は `python music.py`
 SCENE_MUSIC = {"snow": ("snow", 1), "renren": ("sunny", 1), "bento": ("kitchen", 1),
-               "date": ("romance", 1), "seasons": ("sunny", 1), "warm": ("snow", 2), "bye": ("romance", 2), "push": ("mischief", 2), "reply": ("lullaby", 1), "sing": ("snow", 3)}
+               "date": ("romance", 1), "seasons": ("sunny", 1), "warm": ("snow", 2), "bye": ("romance", 2), "push": ("mischief", 2), "reply": ("lullaby", 1), "sing": ("snow", 3), "love": ("romance", 3)}
 CURRENT = "snow"
 
 
