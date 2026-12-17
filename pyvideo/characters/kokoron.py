@@ -62,7 +62,9 @@ class Kokoron(Renren):
         self.L = layout(c)
         # よちよち歩き：体を左右に少し傾ける
         self.roll = c.head_tilt
-        self.center = self.o + self.up * 0.55 * self.S * c.squash
+        if self.lean < 0:   # あおむけにごろん：背中側を支点に後ろへ倒す
+            self.lean_piv = np.array((0.0, 0.0, -0.3), F)
+        self.set_center(0.55 * c.squash)
         self.bound = 0.85 * self.S
         self.mug = "mug" in c.props
         self.snorkel = "snorkel" in c.props

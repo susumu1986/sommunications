@@ -255,8 +255,9 @@ class Renren:
 
     def set_center(self, cy):
         """当たり判定の中心（lean で前に倒れたぶんも動かす）。"""
-        ly = cy * math.cos(self.lean) + 0.22 * math.sin(self.lean)
-        lz = cy * math.sin(self.lean) - 0.22 * math.cos(self.lean) + 0.22
+        pz = float(self.lean_piv[2])
+        ly = cy * math.cos(self.lean) + pz * math.sin(self.lean)
+        lz = cy * math.sin(self.lean) - pz * math.cos(self.lean) + pz
         self.center = self.o + (self.up * ly + self.f * lz) * self.S
 
     def dist_scale(self):

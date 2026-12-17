@@ -31,6 +31,7 @@ VOICES = {
     "aiai": ("雨晴はう", "ノーマル", dict(speed=1.0, pitch=0.02, intonation=1.15)),      # 可愛らしく家庭的
     "lala": ("もち子さん", "セクシー／あん子", dict(speed=0.94, pitch=0.0, intonation=1.1)),   # 色っぽいお姉さん
     "kokoron": ("猫使ビィ", "おちつき", dict(speed=0.86, pitch=0.0, intonation=1.0)),    # ほのぼの
+    "narrator": ("No.7", "読み聞かせ", dict(speed=0.95, pitch=0.0, intonation=1.05)),   # ナレーション（やさしい語り）
 }
 # 規約で表記が決まっている話者（それ以外は話者名そのまま）
 CREDIT_NAME = {"もち子さん": "もち子(cv 明日葉よもぎ)"}

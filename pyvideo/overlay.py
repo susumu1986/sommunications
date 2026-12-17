@@ -35,6 +35,7 @@ SPEAKERS = {
     "aiai":    dict(name="あいあい",  col=(222, 96, 140), head=0.80),
     "lala":    dict(name="ララ",      col=(150, 70, 170), head=0.72, head_stand=0.9),
     "kokoron": dict(name="こころん",  col=(60, 86, 140),  head=0.80),
+    "narrator": dict(name="ナレーション", col=(150, 110, 60), head=0.8),
 }
 INK = (86, 52, 36)          # キャラの輪郭線と同じこげ茶
 PAPER = (255, 255, 255)
@@ -335,7 +336,8 @@ def draw_credit(img, names):
 
 
 EFFECTS = ("shiver", "breath", "glow", "warm", "surprise", "burst", "gloom", "sweat", "tears", "sparkle",
-           "phone", "pikon", "caption", "clock", "notes", "lyric", "lyricink", "porthole")   # セリフではない演出（Line の style に指定）
+           "phone", "pikon", "caption", "clock", "notes", "lyric", "lyricink", "porthole",
+           "onoma", "flowers", "zzz")   # セリフではない演出（Line の style に指定）
 
 
 def _fade(t_in, t_out, a=0.3, b=0.4):
@@ -401,7 +403,7 @@ def draw_warm(img, t, k, pink=False):
     a = (0.05 + 0.25 * np.clip(vig * 1.6 - 0.3, 0, 1))[..., None] * k
     base[..., :3] = base[..., :3] * (1 - a) + tint * a
     img.paste(Image.fromarray(np.clip(base, 0, 255).astype(np.uint8), "RGBA"))
-    layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    layer = Image.new("RGBA", img.size, (255, 150, 180, 0) if pink else (255, 240, 200, 0))   # ぼかしで縁が黒ずまないように
     d = ImageDraw.Draw(layer)
     rng = np.random.default_rng(7)
     for i in range(14):
@@ -709,6 +711,75 @@ def draw_notes(img, anchor, r, t, k, seed=0):
     img.alpha_composite(layer)
 
 
+def draw_onoma(img, text, t, k, pos=(0.24, 0.3)):
+    """「ぽわわ〜ん」のような描き文字：ゆらゆら浮かぶ太い文字"""
+    W, H = img.size
+    f = font(int(H / 13))
+    layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    x = W * pos[0] - f.getlength(text) / 2
+    y0 = H * pos[1]
+    for i, ch in enumerate(text):   # 1文字ずつ波打たせる
+        y = y0 + H * 0.012 * math.sin(t * 2.4 - i * 0.7)
+        d.text((x, y), ch, font=f, fill=(*INK, 255), stroke_width=max(3, int(H / 160)), stroke_fill=(255, 250, 235))
+        x += f.getlength(ch)
+    if k < 1:
+        layer.putalpha(layer.getchannel("A").point(lambda v: int(v * k)))
+    img.alpha_composite(layer)
+
+
+FLOWER_COLS = ((255, 200, 120), (255, 170, 190), (255, 255, 255), (255, 214, 140))
+
+
+def draw_flowers(img, t, k):
+    """小さな花とハートが、画面のまわりをふわふわ舞う（ひなたぼっこのぽかぽか感）"""
+    W, H = img.size
+    layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    rng = np.random.default_rng(5)
+    lw = max(2, int(H / 400))
+    for i in range(14):
+        bx, by = rng.random(), rng.random()
+        if 0.3 < bx < 0.7 and 0.3 < by < 0.9:
+            bx = bx * 0.5 + (0.75 if bx > 0.5 else -0.05)
+        sp = 0.02 + 0.03 * rng.random()
+        x = W * (bx + 0.02 * math.sin(t * 0.9 + i))
+        y = H * ((by - sp * t) % 1.0)
+        s = H * (0.012 + 0.01 * rng.random())
+        a = int(220 * k)
+        if i % 4 == 3:
+            d.polygon(heart_poly(x, y, s * 1.6), fill=(240, 110, 130, a))
+            continue
+        col = FLOWER_COLS[i % len(FLOWER_COLS)]
+        rot = t * 0.8 + i
+        for j in range(5):
+            ang = rot + j * 2 * math.pi / 5
+            px, py = x + s * math.cos(ang), y + s * math.sin(ang)
+            d.ellipse((px - s * 0.7, py - s * 0.7, px + s * 0.7, py + s * 0.7), fill=(*col, a),
+                      outline=(*INK, int(a * 0.6)), width=lw)
+        d.ellipse((x - s * 0.45, y - s * 0.45, x + s * 0.45, y + s * 0.45), fill=(255, 210, 80, a))
+    img.alpha_composite(layer)
+
+
+def draw_zzz(img, anchor, r, t, k):
+    """寝息の「Z z z」：頭の上の丸い吹き出しの中で、Zがゆっくりはずむ"""
+    W, H = img.size
+    layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    bw, bh = r * 1.6, r * 0.8
+    cx, cy = anchor[0] + r * 0.2, max(anchor[1] - r * 2.6, bh + H * 0.03)
+    lw = max(3, int(H / 240))
+    d.ellipse((cx - bw, cy - bh, cx + bw, cy + bh), fill=(255, 255, 255, int(245 * k)), outline=(*INK, int(255 * k)), width=lw)
+    tail = [(cx - r * 0.25, cy + bh * 0.9), (cx + r * 0.25, cy + bh * 0.9), (cx, cy + bh * 1.6)]
+    d.polygon(tail, fill=(255, 255, 255, int(245 * k)))
+    d.line([tail[0], tail[2], tail[1]], fill=(*INK, int(255 * k)), width=lw)
+    for i, (sz, dx) in enumerate(((1.0, -0.95), (0.78, 0.0), (0.6, 0.8))):
+        f = font(max(8, int(r * 1.1 * sz)))
+        y = cy - f.size * 0.6 + r * 0.12 * math.sin(t * 2.2 - i * 0.9)
+        d.text((cx + dx * r - f.size * 0.3, y), "Z" if i == 0 else "z", font=f, fill=(*INK, int(255 * k)))
+    img.alpha_composite(layer)
+
+
 def draw_effects(out, lines, heads, t_local):
     for ln in lines:
         if ln.style not in EFFECTS:
@@ -745,6 +816,12 @@ def draw_effects(out, lines, heads, t_local):
         if ln.style == "sparkle":
             draw_sparkle(out, t_local, k)
             continue
+        if ln.style == "onoma":
+            draw_onoma(out, ln.text, t_local, k)
+            continue
+        if ln.style == "flowers":
+            draw_flowers(out, t_local, k)
+            continue
         head = heads.get(ln.speaker)
         if head is None:
             continue
@@ -764,6 +841,8 @@ def draw_effects(out, lines, heads, t_local):
             draw_sweat(out, a, r, t_local, k, side=-1 if a[0] < out.size[0] / 2 else 1)
         elif ln.style == "tears":
             draw_tears(out, a, r, t_local, k)
+        elif ln.style == "zzz":
+            draw_zzz(out, a, r, t_local, k)
         elif ln.style == "notes":
             draw_notes(out, a, r, t_local, k, seed=len(ln.speaker))
 
@@ -778,7 +857,7 @@ def compose(img, shot, u, t_local):
     heads = head_positions(shot, u, W, H)
     avoid = [(face_rect(a, r), 0.25) for a, r in heads.values()]   # 顔は隠さない
     # 演出は先に（光・色 → その上に吹き出し）。glow と warm は下に敷く
-    order = {"porthole": -1, "warm": 0, "burst": 0, "sparkle": 0, "clock": 0, "glow": 1, "phone": 3, "pikon": 4, "caption": 4}
+    order = {"porthole": -1, "warm": 0, "burst": 0, "sparkle": 0, "flowers": 0, "clock": 0, "onoma": 4, "glow": 1, "phone": 3, "pikon": 4, "caption": 4}
     draw_effects(out, sorted(lines, key=lambda l: order.get(l.style, 2)), heads, t_local)
     for ln in lines:   # もやもや雲の上には吹き出しを置かない
         if ln.style == "gloom" and ln.speaker in heads:
