@@ -335,7 +335,7 @@ def draw_credit(img, names):
 
 
 EFFECTS = ("shiver", "breath", "glow", "warm", "surprise", "burst", "gloom", "sweat", "tears", "sparkle",
-           "phone", "pikon", "caption", "clock")   # セリフではない演出（Line の style に指定）
+           "phone", "pikon", "caption", "clock", "notes")   # セリフではない演出（Line の style に指定）
 
 
 def _fade(t_in, t_out, a=0.3, b=0.4):
@@ -639,6 +639,26 @@ def draw_clock(img, text, k, t):
     img.alpha_composite(layer)
 
 
+def draw_notes(img, anchor, r, t, k, seed=0):
+    """♪ 音符が口元からふわふわ浮かんでいく（歌っているとき）"""
+    layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    ax, ay = anchor
+    rng = np.random.default_rng(seed)
+    cols = [(240, 110, 150), (120, 160, 240), (250, 190, 70), (150, 210, 140)]
+    for i in range(6):
+        life = ((t + i * 0.37) % 2.2) / 2.2
+        side = 1 if (i + int((t + i * 0.37) / 2.2)) % 2 else -1
+        x = ax + side * r * (0.9 + 1.2 * life) + r * 0.25 * math.sin(t * 3 + i)
+        y = ay + r * (0.6 - 2.4 * life)
+        f = font(int(r * (0.5 + 0.25 * rng.random())))
+        a = int(255 * k * min(1.0, life * 6) * min(1.0, (1 - life) * 3))
+        c = cols[i % 4]
+        d.text((x, y), "♪" if i % 3 else "♫", font=f, fill=(*c, a), stroke_width=max(1, int(r / 30)),
+               stroke_fill=(255, 255, 255, a))
+    img.alpha_composite(layer)
+
+
 def draw_effects(out, lines, heads, t_local):
     for ln in lines:
         if ln.style not in EFFECTS:
@@ -685,6 +705,8 @@ def draw_effects(out, lines, heads, t_local):
             draw_sweat(out, a, r, t_local, k, side=-1 if a[0] < out.size[0] / 2 else 1)
         elif ln.style == "tears":
             draw_tears(out, a, r, t_local, k)
+        elif ln.style == "notes":
+            draw_notes(out, a, r, t_local, k, seed=len(ln.speaker))
 
 
 def compose(img, shot, u, t_local):

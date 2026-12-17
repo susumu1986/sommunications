@@ -289,7 +289,16 @@ class World:
                 d = np.minimum(d, dd)
         for i, b in enumerate(self.look.boxes):   # 家具（ベッド・壁・窓）
             (cx, cy, cz), half, _, rr = b[:4]
-            dd = sd_box(p[:, 0] - cx, p[:, 1] - cy, p[:, 2] - cz, [hh - rr for hh in half]) - rr
+            shape = b[5] if len(b) > 5 else "box"
+            if shape == "cyl":     # 縦の円柱（スツールの座面・脚、マイクスタンド）
+                dx = np.sqrt((p[:, 0] - cx) ** 2 + (p[:, 2] - cz) ** 2) - (half[0] - rr)
+                dy = np.abs(p[:, 1] - cy) - (half[1] - rr)
+                dd = (np.sqrt(np.maximum(dx, 0) ** 2 + np.maximum(dy, 0) ** 2) + np.minimum(np.maximum(dx, dy), 0) - rr)
+            elif shape == "ball":
+                dd = np.sqrt((p[:, 0] - cx) ** 2 + ((p[:, 1] - cy) * half[0] / half[1]) ** 2
+                             + ((p[:, 2] - cz) * half[0] / half[2]) ** 2) - half[0]
+            else:
+                dd = sd_box(p[:, 0] - cx, p[:, 1] - cy, p[:, 2] - cz, [hh - rr for hh in half]) - rr
             mat = np.where(dd < d, BOX0 + i, mat)
             d = np.minimum(d, dd)
         for c in self.chars:
@@ -381,6 +390,12 @@ def sky(rd, look: Look, sun):
     col = np.array(look.sky_horizon, F) * (1 - t) + np.array(look.sky_top, F) * t
     s = np.clip(rd @ sun, 0, 1)[:, None]
     col += np.array(look.sun_col, F) * (0.35 * s ** 8 + 0.8 * s ** 200)
+    if look.stars > 0:   # 夜空の星：方向を細かい格子に分けて、ところどころ光らせる
+        g = np.floor(rd * 220).astype(np.int64)
+        hsh = (g[:, 0] * 73856093 ^ g[:, 1] * 19349663 ^ g[:, 2] * 83492791) % 1000
+        star = (hsh < 4) & (rd[:, 1] > 0.06)
+        tw = 0.6 + 0.4 * ((hsh % 7) / 6.0)
+        col[star] += (look.stars * tw[star])[:, None] * np.array((1.0, 0.97, 0.9), F)
     return col
 
 
