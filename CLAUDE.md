@@ -22,3 +22,4 @@
 - 声の種類をセリフごとに変える：`Line(..., voice="びくびく")`（VOICEVOX のスタイル名。れんれんの震え声=びくびく）。セリフ中の（震え声）（小声）は読み上げない。
 - 小物：`props=("phone",)` でスマホを両手で持つ（おすわり＋arm_raise≈1）。家具は `Look(boxes=...)`（ベッド・壁・窓。見本 `scene._bedroom`、`--scene reply`）。
 - **細かいしぐさ（れんれんくん系）**: `Character(hands=(右手, 左手), head_turn=, lean=, ear_droop=, eye_size=)`。hands はおすわりのローカル座標（見本の G_CLASP / G_BANZAI / G_FHEART / G_HUG など）。`props=("heart",)` で両手の間にハート。キーフレームは `scene._kf` / `_love`（`--scene love`、縦長 720×1280）。歌詞テロップは `Line(None, "I love you ♡", 0, 3, style="lyric")`。
+- 細かいしぐさは あいあいちゃん（と継承キャラ）でも使える。`press=1` でガラスに顔をむぎゅっ。丸窓の演出は `Line(None, "", 0, T, style="porthole")`（"haze" で窓がピンクにくもる）、黒字の歌詞は style="lyricink"。見本 `--scene peek`（縦長）。

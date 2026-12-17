@@ -146,6 +146,10 @@ def mirror(q):
     return m
 
 
+def lerp_(a, b, t):
+    return a + (b - a) * t
+
+
 def _ss(a, b, x):
     t = np.clip((x - a) / (b - a), 0, 1)
     return t * t * (3 - 2 * t)
@@ -185,19 +189,12 @@ class Renren:
         if "heart" in c.props:
             self.mats = self.outline_mats = tuple(self.mats) + (HEART,)
         self.L = layout(c)
-        hands = getattr(c, "hands", None)
-        if hands:   # 手先を好きな位置へ（細かいしぐさ用）
-            for i, tgt in enumerate(hands[:len(self.L["arms"])]):
-                if tgt is not None:
-                    a = self.L["arms"][i]
-                    self.L["arms"][i] = (a[0], tuple(tgt), a[2], a[3])
+        self.apply_hands(c)
         # 体を前に倒す（lean）：足元の少し前を支点に回す
         self.lean = getattr(c, "lean", 0.0)
         self.lean_piv = np.array((0.0, 0.0, 0.22), F)
-        cy = (0.55 + 0.1 * (c.pose == "stand")) * c.squash
-        ly = cy * math.cos(self.lean) + 0.22 * math.sin(self.lean)
-        lz = cy * math.sin(self.lean) - 0.22 * math.cos(self.lean) + 0.22
-        self.center = self.o + (self.up * ly + self.f * lz) * self.S
+        self.press = getattr(c, "press", 0.0)
+        self.set_center((0.55 + 0.1 * (c.pose == "stand")) * c.squash)
         # 耳を垂らす：付け根を中心に、耳先を外側・下へ回す
         droop = getattr(c, "ear_droop", 0.0) * 1.35
         ea, eb = np.array(self.EAR_A_R, F), np.array(self.EAR_B_R, F)
@@ -235,6 +232,21 @@ class Renren:
             z = -v[:, 1] * sl + v[:, 2] * cl
             q = np.stack([v[:, 0], y, z], -1) + self.lean_piv
         return q
+
+    def apply_hands(self, c):
+        """hands=(右手, 左手) で手先を好きな位置へ（細かいしぐさ用）。"""
+        hands = getattr(c, "hands", None)
+        if hands:
+            for i, tgt in enumerate(hands[:len(self.L["arms"])]):
+                if tgt is not None:
+                    a = self.L["arms"][i]
+                    self.L["arms"][i] = (a[0], tuple(tgt), a[2], a[3])
+
+    def set_center(self, cy):
+        """当たり判定の中心（lean で前に倒れたぶんも動かす）。"""
+        ly = cy * math.cos(self.lean) + 0.22 * math.sin(self.lean)
+        lz = cy * math.sin(self.lean) - 0.22 * math.cos(self.lean) + 0.22
+        self.center = self.o + (self.up * ly + self.f * lz) * self.S
 
     def dist_scale(self):
         return self.S * min(self.sq, 1 / math.sqrt(self.sq))
@@ -315,7 +327,10 @@ class Renren:
         dd = np.stack(parts, 0)
         which = dd.argmin(0)
         mat = np.choose(which, mats)
-        return dd.min(0) * self.dist_scale(), mat
+        d = dd.min(0)
+        if self.press > 0:   # ガラスに顔をむぎゅっ：前を平らに切る
+            d = np.maximum(d, q[:, 2] - lerp_(0.75, 0.2, self.press))
+        return d * self.dist_scale(), mat
 
     def extras(self, q):
         return []
