@@ -652,6 +652,8 @@ def draw_lyric(img, text, t_in, k, ink=False):
     layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
     d = ImageDraw.Draw(layer)
     f = font(int(min(W, H) / 13))
+    if f.getlength(text) > W * 0.9:   # 長い文は画面に収まるように小さく
+        f = font(int(f.size * W * 0.9 / f.getlength(text)))
     n = max(1, min(len(text), int(t_in / 0.07) + 1))
     shown = text[:n]
     full = f.getlength(text)
