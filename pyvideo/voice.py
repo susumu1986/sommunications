@@ -104,7 +104,7 @@ def style_id(kind, think=False):
 
 def _clean(text):
     import re
-    text = re.sub(r"（(震え声|小声|ささやき|独り言|ひとりごと)）", "", text)   # ト書きは読まない
+    text = re.sub(r"（(震え声|小声|ささやき|独り言|ひとりごと|絶望)）", "", text)   # ト書きは読まない
     return text.replace("（", "").replace("）", "").replace("♡", "").replace("〜", "ー").replace("～", "ー").strip()
 
 

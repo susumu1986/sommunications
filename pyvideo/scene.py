@@ -2127,17 +2127,154 @@ FUWA_SHOTS = [
     ]),
 ]
 
+# ---------------------------------------------------------------- 四コマ「雪だるま大作戦」（みんな）
+# 大きな雪玉づくり → ドサッと崩れて全員うもれる → しょんぼり、でもこころんくん「もういっかい？」→ みんなで再挑戦
+
+SNOWW = (0.97, 0.98, 1.0)
+
+
+def _snowlook(sky_top, sky_hor, sun_col=(1.0, 0.96, 0.9), boxes=(), snow=4000, ambience="wind"):
+    return Look(sun_dir=(-0.4, 0.6, 0.7), sun_col=sun_col, sky_top=sky_top, sky_horizon=sky_hor,
+                fog_col=sky_hor, fog_density=0.03, snow_amount=snow, particle_kind="snow" if snow else "none",
+                ground_col=(0.93, 0.95, 1.0), ground_amp=0.0, tree_kind="bare", snowy=True, outline=True,
+                toon=0.7, wind=0.25, ambience=ambience, boxes=tuple(boxes))
+
+
+def _twig(a, b, n=7, r=0.022):
+    """細い枝（小さな玉を線の上にならべる）"""
+    return [(tuple(a[i] + (b[i] - a[i]) * k / (n - 1) for i in range(3)), (r, r, r), (0.45, 0.3, 0.18), 0.0, False, "ball")
+            for k in range(n)]
+
+
+BALL_C = (-0.05, 0.4, 0.15)
+SNOW_DAY = _snowlook((0.62, 0.78, 0.95), (0.88, 0.93, 0.98),
+                     boxes=[(BALL_C, (0.42, 0.42, 0.42), SNOWW, 0.0, False, "ball")] + _twig((1.58, 0.66, -0.15), (1.72, 1.34, -0.15)))
+_PILE = ([((0.1, 0.05, -0.7), (1.45, 1.05, 0.75), SNOWW, 0.0, False, "ball"),
+          ((-0.4, 0.0, 0.62), (0.42, 0.32, 0.3), SNOWW, 0.0, False, "ball"),     # れんれんくんの前の雪
+          ((0.55, 0.0, 0.62), (0.4, 0.3, 0.3), SNOWW, 0.0, False, "ball"),       # こころんくんの前の雪
+          ((-1.15, 0.0, 0.25), (0.42, 0.3, 0.35), SNOWW, 0.0, False, "ball"),
+          ((1.15, 0.0, 0.25), (0.42, 0.3, 0.35), SNOWW, 0.0, False, "ball"),
+          ((0.15, 0.75, -0.05), (0.07, 0.06, 0.09), (0.98, 0.5, 0.2), 0.0, False, "ball")]   # にんじん
+         + _twig((0.45, 0.95, -0.3), (0.7, 1.45, -0.25)) + _twig((0.64, 1.33, -0.26), (0.8, 1.42, -0.28), 3, 0.018))
+SNOW_FALL = _snowlook((0.36, 0.38, 0.6), (0.62, 0.62, 0.78), sun_col=(0.8, 0.82, 0.98), boxes=_PILE, snow=2500)
+SNOW_SAD = _snowlook((0.2, 0.24, 0.38), (0.45, 0.48, 0.6), sun_col=(0.72, 0.76, 0.92), snow=2000,
+                     boxes=[((0.98, 0.3, 0.55), (0.2, 0.19, 0.2), SNOWW, 0.0, False, "ball"),       # こころんくんの小さな雪玉
+                            ((1.05, 0.0, 0.55), (0.45, 0.12, 0.35), SNOWW, 0.0, False, "ball")])
+SNOW_SUN = _snowlook((1.3, 0.98, 0.62), (1.35, 1.12, 0.8), sun_col=(1.25, 1.1, 0.9), snow=0, ambience="quiet")
+
+
+def _y1_cam(u):
+    e = smooth(u)
+    return Camera(pos=(lerp(-0.1, 0.1, e), 1.75, lerp(4.4, 4.0, e)), target=(0.25, 0.6, -0.1), fov=40)
+
+
+def _y1_char(u):
+    t = u * 191 / FPS
+    push = math.sin(t * 2.4)
+    r = renren(x=-0.82 + 0.02 * push, z=0.15, pose="stand", yaw=1.15, expression="happy", blink=1.0, blush=0.4,
+               tail_wag=0.6 * math.sin(t * 4), hands=((0.12, 0.55, 0.36), (-0.12, 0.5, 0.36)))
+    a = aiai(x=-0.35, z=-0.55, yaw=0.15, expression="happy", blush=0.4, mouth_open=0.0,
+             hands=((0.18, 0.55, 0.3), (-0.12, 0.62, 0.3)))
+    la = lala(x=1.4, z=-0.25, pose="stand", yaw=-0.5, expression="smug", blush=0.4, tail_wag=0.5 * math.sin(t * 2.5))
+    la.hands = ((0.18, 0.62, 0.1), (-0.15, 0.34, 0.12))   # 枝を持って、ポーズ
+    k = kokoron(x=0.62, z=0.4, yaw=-1.1, blush=0.5)
+    k.bob = 0.02 * abs(push)
+    return [r, a, la, k]
+
+
+def _y2_cam(u):
+    e = smooth(u)
+    sh = 0.03 * math.sin(u * 60) * max(0.0, 1 - u * 4)    # ドサッ！で画面がゆれる
+    return Camera(pos=(lerp(0.0, 0.1, e) + sh, 1.45, lerp(4.4, 4.1, e)), target=(0.0, 0.6 + sh, 0.0), fov=40)
+
+
+def _y2_char(u):
+    t = u * 191 / FPS
+    wob = math.sin(t * 9)
+    r = renren(x=-0.4, z=0.42, bob=-0.35, pose="stand", eye_size=1.3, mouth_open=1.0, blush=0.3, ear_droop=0.4,
+               hands=((0.22, 0.45, 0.32), (-0.22, 0.45, 0.32)))
+    k = kokoron(x=0.55, z=0.42, blink=0.0, expression="happy", blush=0.5)
+    k.bob = -0.3
+    a = aiai(x=-1.15, z=0.05, bob=-0.12, yaw=0.3, eye_size=1.3, mouth_open=1.0, blush=0.3,
+             hands=((0.25, 0.6, 0.2), (-0.25, 0.6, 0.2)))
+    a.x += 0.01 * wob
+    la = lala(x=1.15, z=0.05, bob=-0.1, pose="stand", yaw=-0.3, eye_size=1.3, mouth_open=1.0, blush=0.3)
+    la.hands = ((0.3, 0.8, 0.12), (-0.25, 0.45, 0.2))
+    la.x += 0.01 * wob
+    return [r, k, a, la]
+
+
+def _y3_cam(u):
+    e = smooth(u)
+    return Camera(pos=(lerp(0.1, 0.25, e), 1.3, lerp(4.2, 3.9, e)), target=(0.0, 0.55, 0.0), fov=40)
+
+
+def _y3_char(u):
+    t = u * 239 / FPS
+    r = renren(x=-1.2, z=0.0, yaw=0.15, blink=0.3, ear_droop=0.8, head_tilt=0.08, mouth_open=0.0)
+    a = aiai(x=-0.42, z=-0.05, pose="sit", yaw=0.1, blink=0.0, ear_droop=0.55, head_tilt=-0.1, mouth_open=0.0)
+    la = lala(x=0.32, z=-0.05, yaw=0.0, expression="smug", ear_droop=0.4, mouth_open=0.0, blink=0.7)
+    hop = smooth((t - 1.0) / 0.4) * (1 - smooth((t - 1.6) / 0.4))
+    k = kokoron(x=1.05, z=0.15, yaw=-0.35, expression="happy", blush=0.6, head_tilt=0.1 * math.sin(t * 1.5))
+    k.bob = 0.08 * hop
+    return [_breathe(r, t, 0.3, 0.01), a, la, _breathe(k, t, 0.0, 0.02)]
+
+
+def _y4_cam(u):
+    e = smooth(u)
+    return Camera(pos=(lerp(0.0, 0.0, e), 1.3, lerp(3.6, 3.2, e)), target=(0.0, 0.7, 0.0), fov=40)
+
+
+def _y4_char(u):
+    t = u * 239 / FPS
+    pump = 0.05 * math.sin(t * 5)
+    r = renren(x=-0.82, z=0.0, pose="stand", yaw=0.25, expression="happy" if t > 6 else "normal", mouth_open=0.0,
+               blush=0.4, tail_wag=0.7 * math.sin(t * 5), hands=(None, (-0.62, 0.98 + pump, 0.2)))
+    a = aiai(x=0.0, z=-0.05, expression="happy", blush=0.4, mouth_open=0.0,
+             hands=((0.56, 0.98 + pump, 0.1), (-0.56, 0.98 - pump, 0.1)))
+    la = lala(x=0.82, z=0.0, pose="stand", yaw=-0.25, expression="smug", blush=0.4, mouth_open=0.0,
+              tail_wag=0.5 * math.sin(t * 3))
+    la.hands = ((-0.1, 0.42, 0.24), (0.12, 0.4, 0.26))    # 腕組み
+    return [r, a, la]
+
+
+YUKI_SHOTS = [
+    Shot("1_build", 192, _y1_cam, _y1_char, SNOW_DAY, music="sunny", lines=[
+        Line("renren", "よし！ この調子で、公園で一番大きな雪だるまを 作るぞ！", 0.3, 4.0),
+        Line("lala", "フフン、私の芸術的センスで 仕上げてあげるわ！", 4.1, 7.8),
+    ]),
+    Shot("2_crash", 192, _y2_cam, _y2_char, SNOW_FALL, music="flustered", sfx=[(0.0, "shock", 1.0)], lines=[
+        Line(None, "ドサーッ！", 0.0, 2.0, style="onoma"),
+        Line("renren", "", 0.0, 8.0, style="sweat"), Line("lala", "", 0.0, 8.0, style="sweat"),
+        Line("aiai", "", 0.0, 8.0, style="sweat"), Line("renren", "", 0.1, 1.4, style="surprise"),
+        Line("renren", "あぁーーーっ!!（絶望）", 0.8, 4.2),
+        Line("lala", "いやぁーーっ!!", 3.6, 7.6),
+    ]),
+    Shot("3_again", 240, _y3_cam, _y3_char, SNOW_SAD, music="rain", lines=[
+        Line("renren", "", 0.0, 10.0, style="gloom"), Line("aiai", "", 0.2, 10.0, style="gloom"),
+        Line("lala", "", 0.4, 10.0, style="gloom"), Line("renren", "", 0.3, 10.0, style="tears"),
+        Line("kokoron", "", 1.0, 10.0, style="glow"),
+        Line("kokoron", "……まだ、雪は いっぱい あるよぉ。もういっかい、もういっかい？", 1.2, 9.6),
+    ]),
+    Shot("4_retry", 240, _y4_cam, _y4_char, SNOW_SUN, music="march", sfx=[(0.1, "sparkle", 0.8)], lines=[
+        Line(None, "gold", 0.0, 10.0, style="burst"), Line(None, "", 0.0, 10.0, style="sparkle"),
+        Line("lala", "仕方ないわね。魔界の根性、見せてやるわよ！", 0.3, 3.4),
+        Line("aiai", "うん！ みんなで力を合わせれば、さっきより すごいのが作れるよ！", 3.4, 6.6),
+        Line("renren", "……そうだね！ まだまだ、終わってない！", 6.6, 9.6),
+    ]),
+]
+
 SCENES = {"snow": SNOW_SHOTS, "renren": RENREN_SHOTS, "renren_sheet": RENREN_SHEET,
           "aiai_sheet": AIAI_SHEET, "lala_sheet": LALA_SHEET,
           "kokoron_sheet": KOKORON_SHEET, "cast_sheet": CAST_SHEET,
           "bento": BENTO_SHOTS, "date": DATE_SHOTS, "seasons": SEASON_SHOTS, "warm": WARM_SHOTS,
           "bye": BYE_SHOTS, "push": PUSH_SHOTS,
-          "reply": REPLY_SHOTS, "sing": SING_SHOTS, "love": LOVE_SHOTS, "peek": PEEK_SHOTS, "night": NIGHT_SHOTS, "hinata": HINATA_SHOTS, "cake": CAKE_SHOTS, "fuwa": FUWA_SHOTS}
+          "reply": REPLY_SHOTS, "sing": SING_SHOTS, "love": LOVE_SHOTS, "peek": PEEK_SHOTS, "night": NIGHT_SHOTS, "hinata": HINATA_SHOTS, "cake": CAKE_SHOTS, "fuwa": FUWA_SHOTS, "yuki": YUKI_SHOTS}
 
 
 # 作品ごとのBGM（曲調, シード）。曲調の一覧は `python music.py`
 SCENE_MUSIC = {"snow": ("snow", 1), "renren": ("sunny", 1), "bento": ("kitchen", 1),
-               "date": ("romance", 1), "seasons": ("sunny", 1), "warm": ("snow", 2), "bye": ("romance", 2), "push": ("mischief", 2), "reply": ("lullaby", 1), "sing": ("snow", 3), "love": ("romance", 3), "peek": ("kitchen", 3), "night": ("lullaby", 2), "hinata": ("healing", 3), "cake": ("kitchen", 4), "fuwa": ("healing", 4)}
+               "date": ("romance", 1), "seasons": ("sunny", 1), "warm": ("snow", 2), "bye": ("romance", 2), "push": ("mischief", 2), "reply": ("lullaby", 1), "sing": ("snow", 3), "love": ("romance", 3), "peek": ("kitchen", 3), "night": ("lullaby", 2), "hinata": ("healing", 3), "cake": ("kitchen", 4), "fuwa": ("healing", 4), "yuki": ("sunny", 4)}
 CURRENT = "snow"
 
 
