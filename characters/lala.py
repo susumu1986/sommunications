@@ -62,6 +62,7 @@ class Lala(Aiai):
     MUZZLE_C = (0.0, 0.59, 0.2)
     BLUSH_C = (0.2, 0.58)
     MOUTH_FLAT_TOP = True
+    HEAD_SCALE = 1.18
     layout = staticmethod(layout)
     mats = FUR_MATS + (EYE, NOSE, HORN, WING, HAT)
     outline_mats = mats
@@ -75,8 +76,8 @@ class Lala(Aiai):
     def _horns(self, h):
         """外向きに反った小さな角（2本の円すいをつないで曲げる）。"""
         hm = mirror(h)
-        d1, _ = round_cone(hm, (0.15, 0.86, 0.07), (0.21, 0.97, 0.05), 0.048, 0.03)
-        d2, _ = round_cone(hm, (0.21, 0.97, 0.05), (0.28, 1.02, 0.03), 0.03, 0.008)
+        d1, _ = round_cone(hm, (0.15, 0.86, 0.07), (0.19, 0.95, 0.05), 0.042, 0.026)
+        d2, _ = round_cone(hm, (0.19, 0.95, 0.05), (0.235, 1.0, 0.035), 0.026, 0.007)
         return smin(d1, d2, 0.015)
 
     def _wings(self, q):

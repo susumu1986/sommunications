@@ -28,8 +28,8 @@ WHITE = np.array((1.0, 1.0, 1.0), F)
 HEAD_C, HEAD_R = (0.0, 0.66, 0.0), (0.30, 0.27, 0.27)
 CHEEK_C, CHEEK_R = (0.12, 0.60, 0.06), (0.17, 0.14, 0.17)
 MUZZLE_C, MUZZLE_R = (0.0, 0.59, 0.19), (0.10, 0.07, 0.08)
-EAR_A, EAR_B, EAR_RA, EAR_RB = (0.10, 0.86, -0.03), (0.15, 1.25, -0.06), 0.082, 0.07
-EYE_C, EYE_R = (0.115, 0.67, 0.225), (0.055, 0.066, 0.03)
+EAR_A, EAR_B, EAR_RA, EAR_RB = (0.10, 0.86, -0.03), (0.15, 1.14, -0.06), 0.09, 0.078
+EYE_C, EYE_R = (0.115, 0.67, 0.225), (0.06, 0.07, 0.03)
 NOSE_C, NOSE_R = (0.0, 0.628, 0.268), (0.028, 0.019, 0.02)
 BLUSH_C = (0.18, 0.585)
 HEAD_PIVOT = (0.0, 0.46, 0.0)
@@ -44,7 +44,7 @@ def layout(c):
     w = c.tail_wag
     if c.pose == "sit":
         L["head_off"] = -0.02
-        L["body"] = ((0.0, 0.25, -0.02), (0.24, 0.25, 0.22))
+        L["body"] = ((0.0, 0.25, -0.02), (0.27, 0.26, 0.24))
         for s in (1, -1):
             L["legs"].append(("thigh", (s * 0.16, 0.12, 0.02), (0.11, 0.11, 0.15)))
             L["feet"].append(((s * 0.16, 0.05, 0.17), (0.07, 0.05, 0.09)))
@@ -105,6 +105,7 @@ class Aiai(Renren):
     POM_R = POM_R
     WHITE = WHITE
     MOUTH_FLAT_TOP = False
+    HEAD_SCALE = 1.25
     layout = staticmethod(layout)
 
 
@@ -113,7 +114,7 @@ class Aiai(Renren):
         self.L = self.layout(c)
         self.apply_hands(c)
         self.set_center((0.6 + 0.1 * (c.pose == "stand")) * c.squash)
-        self.bound = 0.9 * self.S
+        self.bound = 0.9 * self.S * max(1.0, self.HEAD_SCALE)
         extra = ()
         if "santa_hat" in c.props:
             extra += (SANTA, TRIM)
@@ -149,6 +150,9 @@ class Aiai(Renren):
         if self.yaw_h:
             cy_, sy_ = math.cos(self.yaw_h), math.sin(self.yaw_h)
             x, z = x * cy_ - z * sy_, x * sy_ + z * cy_
+        k = self.HEAD_SCALE   # 頭を大きく（首の付け根を中心に拡大。ちびキャラの頭身）
+        if k != 1.0:
+            return np.stack([x, y2, z], -1) / k + piv
         return np.stack([x, y2, z], -1) + piv
 
     def _ears(self, h):
