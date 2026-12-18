@@ -811,7 +811,7 @@ def draw_effects(out, lines, heads, t_local):
             draw_clock(out, ln.text, k, t_local)
             continue
         if ln.style == "burst":
-            draw_burst(out, t_local, k)
+            draw_burst(out, t_local, k, (255, 205, 110) if ln.text == "gold" else (255, 150, 150))
             continue
         if ln.style == "sparkle":
             draw_sparkle(out, t_local, k)
