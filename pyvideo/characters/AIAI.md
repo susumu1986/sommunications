@@ -47,3 +47,5 @@ Model sheet: `python make_video.py sheet --character aiai`
 ## Appearing together
 `Shot.character` can return **a list of characters**:
 `lambda u: [scene.renren(x=-0.4, pose="stand"), scene.aiai(x=0.4)]`
+
+- **頭身（2026-12 更新）**：参考イラストに合わせて頭を大きく（`HEAD_SCALE`、首の付け根を中心に拡大）。ちびキャラらしい大きな頭と小さめの体を保つこと。

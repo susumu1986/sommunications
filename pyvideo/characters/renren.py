@@ -177,6 +177,7 @@ class Renren:
 
     mats = MATS
     outline_mats = MATS
+    HEAD_SCALE = 1.2
     EAR_A_R, EAR_B_R = EAR_A, EAR_B   # 耳（ear_droop で耳先を動かす）
 
     def __init__(self, c, ground_height):
@@ -214,7 +215,7 @@ class Renren:
         self.ear_b = tuple(ea + np.array((v[0] * cd + v[1] * sd, -v[0] * sd + v[1] * cd, v[2] - 0.04 * droop), F))
         self.eye_size = getattr(c, "eye_size", 1.0)
         self.yaw_h = getattr(c, "head_turn", 0.0)
-        self.bound = 0.8 * self.S
+        self.bound = 0.8 * self.S * max(1.0, self.HEAD_SCALE)
         # 頭の回転（見上げる・首かしげ）
         self.pitch = 0.35 * c.look_up
         self.roll = c.head_tilt
@@ -276,6 +277,9 @@ class Renren:
         if self.yaw_h:
             cy_, sy_ = math.cos(self.yaw_h), math.sin(self.yaw_h)
             x, z = x * cy_ - z * sy_, x * sy_ + z * cy_
+        k = self.HEAD_SCALE   # 頭を大きく（首の付け根を中心に拡大。ちびキャラの頭身）
+        if k != 1.0:
+            return np.stack([x, y2, z], -1) / k + piv
         return np.stack([x, y2, z], -1) + piv
 
     def tail_center(self):

@@ -65,3 +65,5 @@ Matching backgrounds: spring flower meadow `scene.MEADOW`, plain studio `scene.S
 - Holding a pink heart in both paws, surrounded by floating hearts
 - Asleep in a futon, snuggling a stuffed bunny (night: moon and stars)
 - Holding a yellow flower in a flower field, winking
+
+- **頭身（2026-12 更新）**：参考イラストに合わせて頭を大きく（`HEAD_SCALE`、首の付け根を中心に拡大）。ちびキャラらしい大きな頭と小さめの体を保つこと。

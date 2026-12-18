@@ -40,3 +40,5 @@ Model sheet: `python make_video.py sheet --character lala`
 - Whispering in Renren-kun's ear (Renren-kun breaks into a sweat)
 - Holding a potion bottle with a spell book open, wearing the witch hat
 - A pink apron
+
+- **頭身（2026-12 更新）**：参考イラストに合わせて頭を大きく（`HEAD_SCALE`、首の付け根を中心に拡大）。ちびキャラらしい大きな頭と小さめの体を保つこと。

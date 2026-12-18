@@ -31,3 +31,5 @@ The core of every story: Renren-kun and Aiai-chan like each other, but he's bad 
 ## Expressions available in 3D
 `expression`: normal / happy (∩∩) / wink / smug (half-lidded, Renren-kun and the bunnies) / talk (Aiai-chan, Lala-chan) / sleepy (Kokoron-kun)
 `mouth_open`: open-mouthed smile (Renren-kun, Aiai-chan, Lala-chan). With `expression="happy"` it becomes the comics' classic "∩∩ + open mouth" smile.
+
+- **輪郭線**：イラストに合わせて太め・こげ茶（renderer.draw_outline、画面の高さ/140 px）。

@@ -462,7 +462,7 @@ def draw_outline(col, t, hit, hi, mat, cmats, w, h):
     grp = np.where(ischar, mbuf, 0)
     grp = np.where((grp >= 20) & (grp <= 26), 20, grp)
     edge = np.zeros((h, w), bool)
-    thick = max(1, round(h / 220))
+    thick = max(1, round(h / 140))   # 4コマのイラストに合わせて太めの輪郭線
     for dy, dx in [(0, k) for k in range(1, thick + 1)] + [(k, 0) for k in range(1, thick + 1)]:
         a_g, b_g = grp[: h - dy, : w - dx], grp[dy:, dx:]
         a_t, b_t = tb[: h - dy, : w - dx], tb[dy:, dx:]
@@ -472,7 +472,7 @@ def draw_outline(col, t, hit, hi, mat, cmats, w, h):
         edge[: h - dy, : w - dx] |= e & (a_t <= b_t)
         edge[dy:, dx:] |= e & (b_t < a_t)
     out = col.reshape(h, w, 3)
-    out[edge] = out[edge] * 0.15 + np.array((0.42, 0.24, 0.12), F) * 0.85
+    out[edge] = out[edge] * 0.08 + np.array((0.36, 0.2, 0.11), F) * 0.92
     return out.reshape(-1, 3)
 
 
