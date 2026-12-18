@@ -1976,17 +1976,168 @@ CAKE_SHOTS = [
     ]),
 ]
 
+# ---------------------------------------------------------------- 四コマ「ぎゅうぎゅう毛布」（こころんくん × みんな）
+# みんなお疲れモード → こころんくんが毛布を持ってくる → みんなでくるまって「あったかいね」→ こころんくんの寝言
+
+BLANKET_A = (1.0, 0.95, 0.84)   # 毛布のクリーム色
+BLANKET_B = (0.95, 0.48, 0.3)   # 毛布のオレンジのチェック
+
+
+def _blanket(cx, cy, cz, hx, hy, hz, n=0):
+    """ふかふかのチェック柄の毛布：まるいふくらみを市松にならべる（クリーム×オレンジ）"""
+    b = []
+    nx = max(2, int(round(hx / 0.26)))
+    for i in range(nx):
+        for j, (dz, dy) in enumerate(((-0.55, 0.35), (0.0, 0.15), (0.5, 0.0))):
+            x = cx + hx * (2 * (i + 0.5) / nx - 1) * 0.9
+            e = 1 - (abs(x - cx) / hx) ** 2 * 0.5
+            col = BLANKET_B if (i + j) % 2 else BLANKET_A
+            b.append(((x, cy + hy * dy + 0.05 * math.sin(i * 2.3 + j), cz + hz * dz),
+                      (hx / nx * 1.25, hy * 0.75 * e, hz * 0.42), col, 0.0, False, "ball"))
+    return b
+
+
+def _chores():
+    """1コマ目の小物：だんボール・ほうき・書類の山"""
+    box = (0.78, 0.6, 0.4)
+    b = [((-1.12, 0.48, 0.42), (0.26, 0.14, 0.17), box, 0.015),              # だんボール（下）
+         ((-1.1, 0.75, 0.42), (0.22, 0.13, 0.15), box, 0.015),               # だんボール（上）
+         ((-1.12, 0.48, 0.59), (0.012, 0.11, 0.004), (0.66, 0.5, 0.32), 0.0),  # ガムテープの線
+         ((-1.1, 0.75, 0.57), (0.012, 0.1, 0.004), (0.66, 0.5, 0.32), 0.0),
+         ((0.3, 0.46, 0.28), (0.022, 0.44, 0), (0.85, 0.66, 0.4), 0.005, False, "cyl"),   # ほうきの柄
+         ((0.3, 0.05, 0.3), (0.13, 0.06, 0.05), (0.92, 0.76, 0.4), 0.02),               # ほうきの穂
+         ((0.3, 0.12, 0.3), (0.1, 0.025, 0.045), (0.3, 0.68, 0.36), 0.01),              # 緑の金具
+         ((1.08, 0.09, 0.5), (0.17, 0.09, 0.12), (0.97, 0.97, 0.95), 0.005),            # 書類の山
+         ((1.1, 0.19, 0.5), (0.16, 0.012, 0.11), (1.0, 1.0, 1.0), 0.002)]
+    for k in range(5):   # 書類の段（線）
+        b.append(((1.08, 0.02 + 0.035 * k, 0.62), (0.17, 0.004, 0.004), (0.8, 0.8, 0.82), 0.0))
+    return tuple(b)
+
+
+def _room_look(wall, boxes):
+    return Look(sun_dir=(0.35, 0.7, 0.75), sun_col=(1.2, 1.14, 1.06), sky_top=wall, sky_horizon=wall,
+                fog_col=wall, fog_density=0.02, snow_amount=0, particle_kind="none",
+                ground_col=tuple(min(1.0, c * 0.97) for c in wall), ground_amp=0.0, trees=False, snowy=False,
+                outline=True, toon=0.75, wind=0.0, ambience="quiet",
+                boxes=(((0.0, 1.4, -1.2), (4.0, 1.4, 0.05), wall, 0.0),) + tuple(boxes))
+
+
+ROOM_TIRED = _room_look((0.7, 0.75, 0.88), _chores())
+ROOM_BLANKET = _room_look((1.0, 0.92, 0.7), _blanket(0.55, 0.22, 0.15, 0.85, 0.42, 0.55, n=2))
+ROOM_WARM = _room_look((1.0, 0.86, 0.66), _blanket(0.0, 0.05, 0.6, 1.75, 0.46, 0.5))
+ROOM_PINK = _room_look((1.0, 0.84, 0.88), _blanket(0.0, 0.0, 0.6, 1.3, 0.46, 0.5))
+
+
+def _f1_cam(u):
+    e = smooth(u)
+    return Camera(pos=(lerp(0.15, 0.0, e), 1.3, lerp(4.4, 4.0, e)), target=(0.0, 0.55, 0.0), fov=38)
+
+
+def _f1_char(u):
+    t = u * 191 / FPS
+    wob = math.sin(t * 2.2)
+    r = renren(x=-1.1, z=0.0, pose="stand", yaw=0.15, blink=0.55, ear_droop=0.35, mouth_open=0.0,
+               head_tilt=0.06 * wob, hands=((0.29, 0.5, 0.36), (-0.29, 0.5, 0.36)))
+    r.x += 0.015 * wob                                         # 重くて、よろよろ
+    sweep = math.sin(t * 2.6)
+    a = aiai(x=0.0, z=0.0, yaw=-0.1, blink=0.5, ear_droop=0.3, mouth_open=0.0, head_tilt=0.1,
+             hands=((0.3, 0.62 + 0.03 * sweep, 0.27), (0.3, 0.4 + 0.03 * sweep, 0.27)))
+    a.x += 0.01 * sweep
+    flip = (t % 1.6) / 1.6
+    la = lala(x=1.1, z=0.0, yaw=-0.15, blink=0.5, mouth_open=0.0, ear_droop=0.3, expression="normal",
+              head_tilt=-0.08, tail_wag=0.15 * math.sin(t * 1.2))
+    la.hands = ((0.12, 0.3 + 0.08 * math.sin(math.pi * flip), 0.42), (-0.1, 0.3, 0.42))   # 書類をめくる
+    return [_breathe(r, t, 0.0, 0.01), a, la]
+
+
+def _f2_cam(u):
+    e = smooth(u)
+    return Camera(pos=(lerp(0.3, 0.1, e), 1.25, lerp(3.3, 2.9, e)), target=(0.0, 0.5, 0.0), fov=38)
+
+
+def _f2_char(u):
+    t = u * 191 / FPS
+    wad = math.sin(t * 3.2)                                     # よちよち
+    k = kokoron(x=-0.5 + 0.03 * smooth(t / 6), z=0.15, yaw=0.45, blush=0.5, head_tilt=0.08 * wad)
+    k.bob = 0.02 * abs(wad)
+    return _breathe(k, t, 0.0, 0.02)
+
+
+def _f3_cam(u):
+    e = smooth(u)
+    return Camera(pos=(lerp(0.0, 0.1, e), lerp(1.12, 1.08, e), lerp(3.9, 3.6, e)), target=(0.0, 0.62, 0.0), fov=38)
+
+
+ON_BLANKET = ((0.16, 0.48, 0.42), (-0.16, 0.48, 0.42))   # 毛布のふちに両手をのせる
+
+
+def _f3_char(u):
+    t = u * 191 / FPS
+    r = renren(x=-1.1, z=0.0, yaw=0.2, blink=0.0, expression="happy", blush=0.5, tail_wag=0.3 * math.sin(t * 2),
+               hands=ON_BLANKET)
+    k = kokoron(x=-0.38, z=-0.05, yaw=0.1, blush=0.6)
+    a = aiai(x=0.38, z=0.0, pose="sit", yaw=-0.1, expression="happy", blink=1.0, blush=0.5, hands=ON_BLANKET,
+             head_tilt=-0.1)
+    la = lala(x=1.1, z=0.0, yaw=-0.2, expression="happy", blush=0.5, tail_wag=0.2 * math.sin(t * 1.5),
+              mouth_open=0.0)
+    la.hands = ON_BLANKET
+    return [_breathe(r, t, 0.3), _breathe(k, t, 0.0, 0.025), _breathe(a, t, 1.4), _breathe(la, t, 2.2)]
+
+
+def _f4_cam(u):
+    e = smooth(u)
+    return Camera(pos=(lerp(0.0, 0.05, e), 1.08, lerp(3.0, 2.75, e)), target=(0.0, 0.68, 0.0), fov=38)
+
+
+def _f4_char(u):
+    t = u * 239 / FPS
+    la = lala(x=-0.75, z=0.0, yaw=0.2, blink=0.0, expression="normal", head_tilt=0.12, blush=0.5, mouth_open=0.0,
+              tail_wag=0.1 * math.sin(t))
+    la.hands = ON_BLANKET
+    k = kokoron(x=0.0, z=-0.05, blink=0.0, head_tilt=0.12 * math.sin(t * 0.8), blush=0.6)
+    a = aiai(x=0.75, z=0.0, pose="sit", yaw=-0.2, expression="happy", blink=1.0, blush=0.5, hands=ON_BLANKET,
+             head_tilt=-0.15)
+    return [_breathe(la, t, 2.2), _breathe(k, t, 0.0, 0.03), _breathe(a, t, 1.4)]
+
+
+FUWA_SHOTS = [
+    Shot("1_tired", 192, _f1_cam, _f1_char, ROOM_TIRED, music="rain", lines=[
+        Line("narrator", "今日はみんな、ちょっとお疲れモード……", 0.3, 7.8, style="caption"),
+        Line("renren", "", 0.2, 8.0, style="gloom"), Line("aiai", "", 0.4, 8.0, style="gloom"),
+        Line("lala", "", 0.6, 8.0, style="gloom"),
+        Line("renren", "", 0.8, 8.0, style="sweat"), Line("aiai", "", 1.0, 8.0, style="sweat"),
+    ]),
+    Shot("2_blanket", 192, _f2_cam, _f2_char, ROOM_BLANKET, music="healing", sfx=[(0.2, "poyon", 0.5)], lines=[
+        Line(None, "", 0.0, 8.0, style="warm"), Line("kokoron", "", 0.0, 8.0, style="glow"),
+        Line("kokoron", "みんなぁ……一回、座ろぉ……？", 0.4, 3.9),
+        Line("kokoron", "ぎゅうぎゅうしよぉ……", 4.1, 7.8),
+    ]),
+    Shot("3_warm", 192, _f3_cam, _f3_char, ROOM_WARM, lines=[
+        Line(None, "", 0.0, 8.0, style="warm"),
+        Line("renren", "……ふぅ。", 0.4, 2.6),
+        Line("aiai", "……あったかいね", 2.8, 6.4),
+        Line("renren", "", 3.0, 8.0, style="hearts"), Line("lala", "", 3.4, 8.0, style="hearts"),
+        Line("aiai", "", 4.0, 8.0, style="breath"),
+    ]),
+    Shot("4_dream", 240, _f4_cam, _f4_char, ROOM_PINK, music="lullaby", sfx=[(0.2, "sparkle", 0.6)], lines=[
+        Line(None, "pink", 0.0, 10.0, style="warm"), Line(None, "", 0.0, 10.0, style="sparkle"),
+        Line("kokoron", "", 4.6, 10.0, style="zzz"),
+        Line("aiai", "こころんくんが いるだけで、優しくなれるね", 0.4, 4.6),
+        Line("kokoron", "（寝言）むにゃ……世界中が……綿あめに なぁれ……", 4.8, 9.6, style="subtitle"),
+    ]),
+]
+
 SCENES = {"snow": SNOW_SHOTS, "renren": RENREN_SHOTS, "renren_sheet": RENREN_SHEET,
           "aiai_sheet": AIAI_SHEET, "lala_sheet": LALA_SHEET,
           "kokoron_sheet": KOKORON_SHEET, "cast_sheet": CAST_SHEET,
           "bento": BENTO_SHOTS, "date": DATE_SHOTS, "seasons": SEASON_SHOTS, "warm": WARM_SHOTS,
           "bye": BYE_SHOTS, "push": PUSH_SHOTS,
-          "reply": REPLY_SHOTS, "sing": SING_SHOTS, "love": LOVE_SHOTS, "peek": PEEK_SHOTS, "night": NIGHT_SHOTS, "hinata": HINATA_SHOTS, "cake": CAKE_SHOTS}
+          "reply": REPLY_SHOTS, "sing": SING_SHOTS, "love": LOVE_SHOTS, "peek": PEEK_SHOTS, "night": NIGHT_SHOTS, "hinata": HINATA_SHOTS, "cake": CAKE_SHOTS, "fuwa": FUWA_SHOTS}
 
 
 # 作品ごとのBGM（曲調, シード）。曲調の一覧は `python music.py`
 SCENE_MUSIC = {"snow": ("snow", 1), "renren": ("sunny", 1), "bento": ("kitchen", 1),
-               "date": ("romance", 1), "seasons": ("sunny", 1), "warm": ("snow", 2), "bye": ("romance", 2), "push": ("mischief", 2), "reply": ("lullaby", 1), "sing": ("snow", 3), "love": ("romance", 3), "peek": ("kitchen", 3), "night": ("lullaby", 2), "hinata": ("healing", 3), "cake": ("kitchen", 4)}
+               "date": ("romance", 1), "seasons": ("sunny", 1), "warm": ("snow", 2), "bye": ("romance", 2), "push": ("mischief", 2), "reply": ("lullaby", 1), "sing": ("snow", 3), "love": ("romance", 3), "peek": ("kitchen", 3), "night": ("lullaby", 2), "hinata": ("healing", 3), "cake": ("kitchen", 4), "fuwa": ("healing", 4)}
 CURRENT = "snow"
 
 
