@@ -2411,17 +2411,129 @@ PURU_SHOTS = [
     ]),
 ]
 
+# ---------------------------------------------------------------- 四コマ「あと数センチ」（れんれんくん × あいあいちゃん）
+# 夕焼けの帰り道、距離が近い → 星を指さしたら手がパチッ → 離れるれんれん → 「心臓、爆発するぅぅ!!」
+
+STARRY = Look(**{**DUSK.__dict__, "stars": 0.5})
+
+
+def _walk_pair(t, z0, gap=GAP, rr=None, aa=None):
+    """並んで歩く2人（手はつながない）"""
+    r, a = couple(t, z0, rr=rr, aa=aa)
+    r.hold = a.hold = None
+    r.x, a.x = -gap, gap
+    for c, kw in ((r, rr or {}), (a, aa or {})):
+        for k, v in kw.items():
+            setattr(c, k, v)
+    return [r, a]
+
+
+def _k1_cam(u):
+    t = u * 191 / FPS
+    zc = -1.6 + WALK_V * t
+    return Camera(pos=(0.15, 0.95, zc + lerp(3.3, 2.9, smooth(u))), target=(0, 0.78, zc - 0.4), fov=36)
+
+
+def _k1_char(u):
+    t = u * 191 / FPS
+    return _walk_pair(t, -1.6, gap=0.4,
+                      rr=dict(blush=0.8, yaw=0.05, head_turn=key(t, [(0, 0.0), (4.0, 0.25), (5.5, -0.05)]),
+                              mouth_open=0.0, eye_size=1.1, tail_wag=0.4 + 0.4 * math.sin(t * 9)),
+                      aa=dict(blush=0.3, yaw=-0.05, mouth_open=0.0, head_turn=-0.15))
+
+
+def _k2_cam(u):
+    e = smooth(u)
+    sh = 0.02 * math.sin(u * 90) * max(0.0, 1 - abs(u - 0.24) * 10)   # パチッ！で少しゆれる
+    return Camera(pos=(0.35 + sh, 0.7, lerp(2.75, 2.5, e)), target=(0.05, 0.92 + sh, 0.0), fov=40)
+
+
+def _k2_char(u):
+    t = u * 167 / FPS
+    jump = smooth((t - 1.6) / 0.25)                         # 手が当たって、とびのく
+    hop = 0.1 * max(0.0, math.sin((t - 1.6) * 6)) * (1.6 < t < 2.1)
+    r = renren(x=-0.38 - 0.4 * jump, z=0.0, pose="stand", yaw=0.15 + 0.35 * jump, blush=key(t, [(0, 0.6), (1.7, 1.0)]),
+               eye_size=lerp(1.0, 1.45, jump), mouth_open=jump, ear_droop=0.0, look_up=0.15 * (1 - jump),
+               tail_wag=math.sin(t * 16) * jump,
+               hands=((0.45, 0.62, 0.12), (-0.45, 0.62, 0.12)) if jump > 0.5 else None)
+    r.bob = hop
+    pt = smooth(t / 0.6)
+    a = aiai(x=0.38, z=0.0, yaw=-0.25 * pt, expression=step(t, [(0, "normal"), (0.5, "happy"), (1.65, "normal")]),
+             blush=0.4, mouth_open=0.5 * (t < 1.6), look_up=0.4 * pt * (t < 1.7),
+             eye_size=1.0 + 0.15 * (t > 1.65),
+             hands=((0.3 + 0.2 * pt, 0.6 + 0.6 * pt, 0.3), (-0.34 - 0.06 * pt, 0.38, 0.14)))   # 星を指さす／もう片手が当たる
+    return [r, a]
+
+
+def _k3_cam(u):
+    e = smooth(u)
+    return Camera(pos=(lerp(0.5, 0.35, e), 0.9, lerp(3.3, 3.0, e)), target=(0.0, 0.72, -0.1), fov=38)
+
+
+def _k3_char(u):
+    t = u * 191 / FPS
+    w = biped_walk(t, hz=1.2)
+    r = renren(x=-0.62, z=0.1 + 0.05 * t, yaw=0.35, head_turn=-0.3, blink=_blink(t, 3.3), blush=0.4,
+               mouth_open=0.0, tail_wag=0.15, **w)
+    a = aiai(x=0.42, z=-0.25 + 0.05 * t, yaw=-0.35, expression="normal", blush=0.3, ear_droop=0.45,
+             mouth_open=0.0, eye_size=1.15, head_tilt=0.1, look_up=-0.1,
+             hands=((0.3, 0.42, 0.1), (-0.42, 0.42, 0.32)))   # 手をのばしかける
+    a.walk_phase = w["walk_phase"] + 0.5
+    return [r, a]
+
+
+def _k4_cam(u):
+    t = u * 239 / FPS
+    zc = -1.4 + WALK_V * 0.8 * t
+    return Camera(pos=(0.15, 0.95, zc + lerp(3.4, 3.0, smooth(u))), target=(0, 0.75, zc - 0.4), fov=36)
+
+
+def _k4_char(u):
+    t = u * 239 / FPS
+    r, a = couple(t * 0.8, -1.4,
+                  rr=dict(blush=1.0, eye_size=1.15, mouth_open=0.0, yaw=0.1, tail_wag=math.sin(t * 14)),
+                  aa=dict(blush=0.6, yaw=-0.1, mouth_open=0.0, head_turn=-0.1))
+    r.x, a.x = -0.4, 0.4
+    hold_hands(r, a)
+    r.hold = None                                   # あいあいちゃんの手だけ、そっと近づく
+    return [r, a]
+
+
+CHIKA_SHOTS = [
+    Shot("1_close", 192, _k1_cam, _k1_char, EVENING, music="romance", walking=True, lines=[
+        Line("renren", "", 0.3, 8.0, style="sweat"),
+        Line("renren", "（やばい、今日 いつもより 距離が近い気がする……！）", 0.4, 4.2, style="think"),
+        Line("renren", "（手が……手が 当たりそうなんだ……！）", 4.3, 7.8, style="think"),
+    ]),
+    Shot("2_pachi", 168, _k2_cam, _k2_char, STARRY, music="flustered", sfx=[(1.6, "shock", 0.8)], lines=[
+        Line("aiai", "あっ、一番星！", 0.2, 1.6),
+        Line(None, "パチッ@0.45,0.55", 1.6, 3.4, style="onoma"),
+        Line(None, "", 1.6, 7.0, style="burst"),
+        Line("renren", "", 1.6, 3.0, style="surprise"), Line("renren", "", 1.8, 7.0, style="sweat"),
+        Line("renren", "うわわわ！ ご、ごめんっ!!", 1.9, 6.6),
+    ]),
+    Shot("3_apart", 192, _k3_cam, _k3_char, EVENING, music="lullaby", lines=[
+        Line("aiai", "……れんれんくん。そんなに 離れなくても、いいのに。", 0.6, 7.6),
+    ]),
+    Shot("4_heart", 240, _k4_cam, _k4_char, EVENING, music="romance", walking=True, lines=[
+        Line("renren", "", 0.3, 10.0, style="sweat"),
+        Line("renren", "（心臓、爆発するぅぅぅ!!）", 0.6, 4.6, style="think"),
+        Line(None, "その数センチが 縮まるまで、あと少し。", 5.0, 9.8, style="caption"),
+        Line("aiai", "", 5.0, 10.0, style="hearts"),
+    ]),
+]
+
 SCENES = {"snow": SNOW_SHOTS, "renren": RENREN_SHOTS, "renren_sheet": RENREN_SHEET,
           "aiai_sheet": AIAI_SHEET, "lala_sheet": LALA_SHEET,
           "kokoron_sheet": KOKORON_SHEET, "cast_sheet": CAST_SHEET,
           "bento": BENTO_SHOTS, "date": DATE_SHOTS, "seasons": SEASON_SHOTS, "warm": WARM_SHOTS,
           "bye": BYE_SHOTS, "push": PUSH_SHOTS,
-          "reply": REPLY_SHOTS, "sing": SING_SHOTS, "love": LOVE_SHOTS, "peek": PEEK_SHOTS, "night": NIGHT_SHOTS, "hinata": HINATA_SHOTS, "cake": CAKE_SHOTS, "fuwa": FUWA_SHOTS, "yuki": YUKI_SHOTS, "puru": PURU_SHOTS}
+          "reply": REPLY_SHOTS, "sing": SING_SHOTS, "love": LOVE_SHOTS, "peek": PEEK_SHOTS, "night": NIGHT_SHOTS, "hinata": HINATA_SHOTS, "cake": CAKE_SHOTS, "fuwa": FUWA_SHOTS, "yuki": YUKI_SHOTS, "puru": PURU_SHOTS, "chika": CHIKA_SHOTS}
 
 
 # 作品ごとのBGM（曲調, シード）。曲調の一覧は `python music.py`
 SCENE_MUSIC = {"snow": ("snow", 1), "renren": ("sunny", 1), "bento": ("kitchen", 1),
-               "date": ("romance", 1), "seasons": ("sunny", 1), "warm": ("snow", 2), "bye": ("romance", 2), "push": ("mischief", 2), "reply": ("lullaby", 1), "sing": ("snow", 3), "love": ("romance", 3), "peek": ("kitchen", 3), "night": ("lullaby", 2), "hinata": ("healing", 3), "cake": ("kitchen", 4), "fuwa": ("healing", 4), "yuki": ("sunny", 4), "puru": ("healing", 5)}
+               "date": ("romance", 1), "seasons": ("sunny", 1), "warm": ("snow", 2), "bye": ("romance", 2), "push": ("mischief", 2), "reply": ("lullaby", 1), "sing": ("snow", 3), "love": ("romance", 3), "peek": ("kitchen", 3), "night": ("lullaby", 2), "hinata": ("healing", 3), "cake": ("kitchen", 4), "fuwa": ("healing", 4), "yuki": ("sunny", 4), "puru": ("healing", 5), "chika": ("romance", 5)}
 CURRENT = "snow"
 
 
