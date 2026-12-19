@@ -816,8 +816,10 @@ def draw_effects(out, lines, heads, t_local):
         if ln.style == "sparkle":
             draw_sparkle(out, t_local, k)
             continue
-        if ln.style == "onoma":
-            draw_onoma(out, ln.text, t_local, k)
+        if ln.style == "onoma":   # 「文字@x,y」で位置を指定できる
+            txt, _, at = ln.text.partition("@")
+            pos = tuple(float(v) for v in at.split(",")) if at else (0.24, 0.3)
+            draw_onoma(out, txt, t_local, k, pos)
             continue
         if ln.style == "flowers":
             draw_flowers(out, t_local, k)
