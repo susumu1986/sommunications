@@ -60,6 +60,7 @@ class Kokoron(Renren):
     def __init__(self, c, ground_height):
         super().__init__(c, ground_height)
         self.L = layout(c)
+        self.apply_hands(c)   # 羽（フリッパー）の先を動かす
         # よちよち歩き：体を左右に少し傾ける
         self.roll = c.head_tilt
         if self.lean < 0:   # あおむけにごろん：背中側を支点に後ろへ倒す

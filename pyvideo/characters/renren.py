@@ -205,6 +205,8 @@ class Renren:
         # 体を前に倒す（lean）：足元の少し前を支点に回す
         self.lean = getattr(c, "lean", 0.0)
         self.lean_piv = np.array((0.0, 0.0, 0.22), F)
+        if self.lean < 0:   # あおむけ・もたれる：背中側を支点に後ろへ倒す
+            self.lean_piv = np.array((0.0, 0.0, -0.3), F)
         self.press = getattr(c, "press", 0.0)
         self.set_center((0.55 + 0.1 * (c.pose == "stand")) * c.squash)
         # 耳を垂らす：付け根を中心に、耳先を外側・下へ回す

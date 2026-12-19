@@ -2264,17 +2264,164 @@ YUKI_SHOTS = [
     ]),
 ]
 
+# ---------------------------------------------------------------- 四コマ「ぷるぷるダンス」（こころんくん × みんな）
+# 雨の日でだらーん → こころんくんの ぷるぷるダンス → みんな大笑い → 雨も気にならない
+
+
+def _rain_window(x0):
+    """雨の窓：ガラス・窓わく・雨すじ・カーテン（奥の壁）"""
+    z = -1.13
+    b = [((x0, 1.25, z), (0.62, 0.62, 0.02), (0.36, 0.44, 0.58), 0.0, True),      # くもった空のガラス
+         ((x0, 1.25, z + 0.03), (0.66, 0.025, 0.02), (0.88, 0.9, 0.94), 0.005),     # 窓わく（横）
+         ((x0, 1.25, z + 0.03), (0.025, 0.66, 0.02), (0.88, 0.9, 0.94), 0.005),     # 窓わく（たて）
+         ((x0, 0.6, z + 0.05), (0.7, 0.03, 0.06), (0.88, 0.9, 0.94), 0.005),        # 窓のふち
+         ((x0 - 0.8, 1.2, z + 0.1), (0.14, 0.78, 0.05), (0.42, 0.5, 0.66), 0.05),  # カーテン（左）
+         ((x0 + 0.8, 1.2, z + 0.1), (0.14, 0.78, 0.05), (0.42, 0.5, 0.66), 0.05)]  # カーテン（右）
+    for i in range(14):   # 雨すじ
+        xi = x0 - 0.55 + 1.1 * ((i * 0.37) % 1.0)
+        yi = 0.95 + 0.6 * ((i * 0.61) % 1.0)
+        b.append(((xi, yi, z + 0.025), (0.005, 0.07, 0.003), (0.75, 0.82, 0.95), 0.0, True))
+    return tuple(b)
+
+
+def _shelf(x0):
+    """本棚"""
+    b = [((x0, 0.45, -1.0), (0.32, 0.45, 0.13), (0.55, 0.38, 0.25), 0.02)]
+    cols = ((0.45, 0.6, 0.5), (0.4, 0.5, 0.65), (0.7, 0.55, 0.4), (0.55, 0.45, 0.6))
+    for r_ in range(3):
+        for i in range(5):
+            b.append(((x0 - 0.22 + 0.11 * i, 0.2 + 0.28 * r_, -0.87), (0.04, 0.1, 0.01), cols[(i + r_) % 4], 0.005))
+    return tuple(b)
+
+
+PILLOW = (0.4, 0.48, 0.66)
+ROOM_RAINY = _room_look((0.55, 0.6, 0.7), _rain_window(-0.9) + _shelf(1.75) + (
+    ((-1.25, 0.1, -0.22), (0.26, 0.1, 0.18), PILLOW, 0.0, False, "ball"),    # れんれんくんのまくら
+    ((0.1, 0.22, -0.62), (0.32, 0.22, 0.14), PILLOW, 0.0, False, "ball")))  # あいあいちゃんの背もたれクッション
+ROOM_RAINY = Look(**{**ROOM_RAINY.__dict__, "ambience": "rain"})
+ROOM_DANCE = _room_look((1.0, 0.88, 0.72), (
+    ((1.5, 0.4, -1.0), (0.45, 0.4, 0.17), (0.75, 0.56, 0.36), 0.02),         # たんす
+    ((1.5, 0.55, -0.82), (0.38, 0.13, 0.01), (0.68, 0.5, 0.32), 0.01),
+    ((1.5, 0.25, -0.82), (0.38, 0.13, 0.01), (0.68, 0.5, 0.32), 0.01)))
+ROOM_LAUGH = _room_look((1.0, 0.82, 0.68), ())
+ROOM_GLOW = _room_look((1.0, 0.86, 0.6), ())
+
+
+def _p1_cam(u):
+    e = smooth(u)
+    return Camera(pos=(lerp(0.0, 0.15, e), 2.3, lerp(4.0, 3.7, e)), target=(0.05, 0.3, -0.1), fov=40)
+
+
+def _p1_char(u):
+    t = u * 191 / FPS
+    r = renren(x=-0.95, z=0.1, pose="sit", yaw=-0.6, lean=-1.35, blink=0.0, ear_droop=0.6, mouth_open=0.0,
+               hands=((0.4, 0.5, 0.2), (-0.4, 0.5, 0.2)), tail_wag=0.05 * math.sin(t))
+    a = aiai(x=0.1, z=-0.25, pose="sit", yaw=0.15, lean=-0.45, blink=0.0, ear_droop=0.5, mouth_open=0.0,
+             head_tilt=0.12)
+    la = lala(x=1.05, z=0.15, yaw=-0.35, lean=-0.6, blink=0.0, mouth_open=0.0, ear_droop=0.4,
+              expression="normal", head_tilt=-0.1, tail_wag=0.1 * math.sin(t * 0.8))
+    return [_breathe(r, t, 0.0, 0.03), _breathe(a, t, 1.3, 0.025), _breathe(la, t, 2.4, 0.025)]
+
+
+def _p2_cam(u):
+    e = smooth(u)
+    return Camera(pos=(lerp(-0.25, -0.1, e), 2.3, lerp(3.6, 3.3, e)), target=(-0.1, 0.4, -0.5), fov=40)
+
+
+def _p2_char(u):
+    t = u * 191 / FPS
+    jig = math.sin(t * 14)                                  # ぷるぷる
+    sway = math.sin(t * 3.2)
+    up = 0.5 + 0.5 * math.sin(t * 3.2)
+    k = kokoron(x=-0.15 + 0.05 * sway, z=-0.55, expression="happy", blush=0.6, head_tilt=0.14 * sway + 0.03 * jig,
+                hands=((0.42, 0.5 + 0.18 * up + 0.02 * jig, 0.08), (-0.42, 0.5 + 0.18 * (1 - up) - 0.02 * jig, 0.08)))
+    k.bob = 0.04 * abs(math.sin(t * 6.4))
+    k.squash = 1 + 0.03 * jig
+    r = renren(x=-1.15, z=1.0, pose="stand", yaw=2.6, eye_size=1.25, mouth_open=0.6, ear_droop=0.0,
+               tail_wag=math.sin(t * 6))
+    a = aiai(x=0.7, z=1.2, yaw=2.9, mouth_open=0.0)
+    la = lala(x=1.45, z=0.8, pose="stand", yaw=-2.45, mouth_open=0.8, tail_wag=0.4 * math.sin(t * 3))
+    return [k, r, a, la]
+
+
+def _p3_cam(u):
+    e = smooth(u)
+    return Camera(pos=(lerp(0.0, 0.05, e), 0.95, lerp(2.6, 2.35, e)), target=(0.0, 0.72, 0.0), fov=38)
+
+
+def _p3_char(u):
+    t = u * 191 / FPS
+    ha = abs(math.sin(t * 7))                                # あははっ（笑いで弾む）
+    a = aiai(x=-0.45, z=0.0, yaw=0.25, expression="happy", blink=1.0, blush=0.6, mouth_open=0.4 + 0.4 * ha,
+             head_tilt=0.1, hands=((0.1, 0.55 + 0.02 * ha, 0.3), (-0.1, 0.55 + 0.02 * ha, 0.3)))
+    a.bob = 0.02 * ha
+    r = renren(x=0.45, z=0.0, pose="stand", yaw=-0.25, expression="happy", blush=0.6, mouth_open=0.6 + 0.4 * ha,
+               head_tilt=-0.08, tail_wag=math.sin(t * 10), hands=((0.14, 0.5 + 0.03 * ha, 0.3), (-0.14, 0.5 + 0.03 * ha, 0.3)))
+    r.bob = 0.03 * ha
+    return [a, r]
+
+
+def _p4_cam(u):
+    e = smooth(u)
+    return Camera(pos=(0.0, 1.2, lerp(4.1, 3.7, e)), target=(0.0, 0.62, 0.0), fov=40)
+
+
+def _p4_char(u):
+    t = u * 239 / FPS
+    pop = smooth(u / 0.12)
+    k = kokoron(x=0.0, z=0.0, expression="happy", blush=0.6, head_tilt=0.08 * math.sin(t * 2),
+                hands=((0.48, 0.45 + 0.25 * pop, 0.08), (-0.48, 0.45 + 0.25 * pop, 0.08)))
+    k.bob = 0.06 * pop * abs(math.sin(t * 3))
+    a = aiai(x=-1.05, z=0.4, yaw=0.35, expression="happy", blush=0.6, mouth_open=0.0, head_tilt=0.08,
+             hands=((0.1, 0.55, 0.3), (-0.1, 0.55, 0.3)))
+    r = renren(x=-0.55, z=-0.85, pose="stand", yaw=0.25, expression="happy", blush=0.5, mouth_open=0.7,
+               tail_wag=math.sin(t * 9), hands=((0.12, 0.5, 0.3), (-0.12, 0.5, 0.3)))
+    la = lala(x=0.95, z=0.35, pose="stand", yaw=-0.35, expression="smug", blush=0.5, mouth_open=0.6,
+              head_tilt=-0.08, tail_wag=0.5 * math.sin(t * 2.5))
+    la.hands = ((0.3, 0.33, 0.06), (-0.3, 0.33, 0.06))      # 腰に手
+    return [_breathe(k, t, 0.0, 0.02), a, r, la]
+
+
+PURU_SHOTS = [
+    Shot("1_rain", 192, _p1_cam, _p1_char, ROOM_RAINY, music="rain", lines=[
+        Line(None, "ザーザー…@0.62,0.02", 0.0, 8.0, style="onoma"),
+        Line("renren", "", 0.2, 8.0, style="gloom"), Line("aiai", "", 0.5, 8.0, style="gloom"),
+        Line("lala", "", 0.8, 8.0, style="gloom"),
+        Line("renren", "はぁ……なんだか 力が抜けるなぁ……", 1.0, 7.4),
+    ]),
+    Shot("2_puru", 192, _p2_cam, _p2_char, ROOM_DANCE, music="healing", sfx=[(0.3, "poyon", 0.6)], lines=[
+        Line(None, "ぷるぷる@0.78,0.12", 0.2, 8.0, style="onoma"),
+        Line("kokoron", "", 0.2, 8.0, style="shiver"),
+        Line("renren", "", 0.4, 2.0, style="surprise"), Line("lala", "", 0.5, 2.0, style="surprise"),
+        Line("kokoron", "みんなぁ、ぼくを見てぇ。", 0.4, 3.8),
+        Line("kokoron", "ぷるぷるぅ、ニコニコぉ〜", 4.0, 7.8),
+    ]),
+    Shot("3_laugh", 192, _p3_cam, _p3_char, ROOM_LAUGH, music="sunny", lines=[
+        Line(None, "", 0.0, 8.0, style="burst"),
+        Line("aiai", "ふふっ、こころんくん、面白い動き！", 0.3, 3.8),
+        Line("renren", "あはは！ 見てるだけで 元気が出てくるよ", 4.0, 7.8),
+    ]),
+    Shot("4_paa", 240, _p4_cam, _p4_char, ROOM_GLOW, music="healing", sfx=[(0.2, "sparkle", 0.8)], lines=[
+        Line(None, "gold", 0.0, 10.0, style="burst"), Line(None, "", 0.0, 10.0, style="sparkle"),
+        Line(None, "パァアッ@0.5,0.08", 0.1, 3.0, style="onoma"),
+        Line("kokoron", "", 0.0, 10.0, style="glow"),
+        Line("kokoron", "わぁい。みんなが笑うと、お外の雨も 気にならないねぇ（ほわぁ）", 0.4, 5.6),
+        Line("lala", "まったく、こころんには 敵わないわね♡", 5.8, 9.6),
+        Line("lala", "", 5.8, 10.0, style="hearts"),
+    ]),
+]
+
 SCENES = {"snow": SNOW_SHOTS, "renren": RENREN_SHOTS, "renren_sheet": RENREN_SHEET,
           "aiai_sheet": AIAI_SHEET, "lala_sheet": LALA_SHEET,
           "kokoron_sheet": KOKORON_SHEET, "cast_sheet": CAST_SHEET,
           "bento": BENTO_SHOTS, "date": DATE_SHOTS, "seasons": SEASON_SHOTS, "warm": WARM_SHOTS,
           "bye": BYE_SHOTS, "push": PUSH_SHOTS,
-          "reply": REPLY_SHOTS, "sing": SING_SHOTS, "love": LOVE_SHOTS, "peek": PEEK_SHOTS, "night": NIGHT_SHOTS, "hinata": HINATA_SHOTS, "cake": CAKE_SHOTS, "fuwa": FUWA_SHOTS, "yuki": YUKI_SHOTS}
+          "reply": REPLY_SHOTS, "sing": SING_SHOTS, "love": LOVE_SHOTS, "peek": PEEK_SHOTS, "night": NIGHT_SHOTS, "hinata": HINATA_SHOTS, "cake": CAKE_SHOTS, "fuwa": FUWA_SHOTS, "yuki": YUKI_SHOTS, "puru": PURU_SHOTS}
 
 
 # 作品ごとのBGM（曲調, シード）。曲調の一覧は `python music.py`
 SCENE_MUSIC = {"snow": ("snow", 1), "renren": ("sunny", 1), "bento": ("kitchen", 1),
-               "date": ("romance", 1), "seasons": ("sunny", 1), "warm": ("snow", 2), "bye": ("romance", 2), "push": ("mischief", 2), "reply": ("lullaby", 1), "sing": ("snow", 3), "love": ("romance", 3), "peek": ("kitchen", 3), "night": ("lullaby", 2), "hinata": ("healing", 3), "cake": ("kitchen", 4), "fuwa": ("healing", 4), "yuki": ("sunny", 4)}
+               "date": ("romance", 1), "seasons": ("sunny", 1), "warm": ("snow", 2), "bye": ("romance", 2), "push": ("mischief", 2), "reply": ("lullaby", 1), "sing": ("snow", 3), "love": ("romance", 3), "peek": ("kitchen", 3), "night": ("lullaby", 2), "hinata": ("healing", 3), "cake": ("kitchen", 4), "fuwa": ("healing", 4), "yuki": ("sunny", 4), "puru": ("healing", 5)}
 CURRENT = "snow"
 
 
