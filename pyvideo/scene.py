@@ -2666,17 +2666,144 @@ KOTA_SHOTS = [
     ]),
 ]
 
+# ---------------------------------------------------------------- 四コマ「ときめき指数」（こころんくん × れんれんくん・あいあいちゃん）
+# カフェで、あっちのテーブルだけピンク色 → ときめきが見えるこころんくん → 空気が甘い → お腹も心もいっぱい
+
+TOKI_WALL = (1.0, 0.92, 0.82)
+CHAIR = (0.7, 0.5, 0.33)
+
+
+def _toki_cafe(wall, near=True, far=True, cup=False, menu=False):
+    b = [((0.0, 1.4, -1.2), (4.0, 1.4, 0.05), wall, 0.0)]
+    if far:   # 奥のテーブル（れんれんくん・あいあいちゃん）
+        b += [((0.55, TABLE_Y, -0.2), (0.5, 0.025, 0), (0.86, 0.66, 0.44), 0.015, False, "cyl"),
+              ((0.55, TABLE_Y / 2, -0.2), (0.05, TABLE_Y / 2, 0), (0.55, 0.55, 0.58), 0.01, False, "cyl"),
+              ((0.55, TABLE_Y + 0.045, -0.05), (0.06, 0.04, 0), (1.0, 1.0, 1.0), 0.01, False, "cyl")]   # カップ
+        for x in (0.05, 1.05):
+            b.append(((x, SEAT_Y / 2, -0.55), (0.2, SEAT_Y / 2, 0), CHAIR, 0.01, False, "cyl"))
+        if menu:   # 二人で広げるメニュー
+            b += [((0.55, 0.58, -0.32), (0.3, 0.2, 0.012), (0.45, 0.25, 0.15), 0.01),
+                  ((0.55, 0.58, -0.305), (0.004, 0.19, 0.004), (0.3, 0.16, 0.1), 0.0),
+                  ((0.4, 0.64, -0.305), (0.1, 0.012, 0.003), (0.85, 0.7, 0.5), 0.0),
+                  ((0.7, 0.64, -0.305), (0.1, 0.012, 0.003), (0.85, 0.7, 0.5), 0.0)]
+    if near:  # 手前のテーブル（こころんくん）
+        b += [((-0.45, TABLE_Y + 0.08, 1.0), (0.75, 0.03, 0.32), (0.84, 0.64, 0.42), 0.015)]
+        if cup:
+            b += [((-0.6, TABLE_Y + 0.17, 1.0), (0.07, 0.06, 0), (1.0, 1.0, 1.0), 0.015, False, "cyl"),
+                  ((-0.6, TABLE_Y + 0.115, 1.0), (0.13, 0.008, 0), (1.0, 1.0, 1.0), 0.005, False, "cyl")]
+    return tuple(b)
+
+
+def _toki_look(wall, **kw):
+    lk = _cafe_look(wall)
+    return Look(**{**lk.__dict__, "boxes": _toki_cafe(wall, **kw)})
+
+
+TOKI_WIDE = _toki_look(TOKI_WALL)
+TOKI_MENU = _toki_look((1.0, 0.86, 0.88), near=False, menu=True)
+TOKI_SWEET = _toki_look((1.0, 0.88, 0.86), menu=True)
+TOKI_FULL = _toki_look((1.0, 0.86, 0.88), far=False, cup=True)
+MENU_HANDS_R = ((0.38, 0.5, 0.36), (0.12, 0.48, 0.4))
+MENU_HANDS_A = ((-0.12, 0.48, 0.4), (-0.38, 0.5, 0.36))
+
+
+def _couple_cafe(t, talk=1.0, menu=False):
+    r = renren(x=0.05, z=-0.55, pose="sit", yaw=0.3, head_turn=0.15, expression="happy", blush=0.6,
+               mouth_open=talk * (0.4 + 0.3 * math.sin(t * 6)), tail_wag=math.sin(t * 6),
+               hands=MENU_HANDS_R if menu else ((0.12, 0.45, 0.32), (-0.12, 0.45, 0.32)))
+    a = aiai(x=1.05, z=-0.55, pose="sit", yaw=-0.3, head_turn=-0.15, expression="happy", blink=1.0, blush=0.6,
+             head_tilt=0.08 * math.sin(t * 1.4), mouth_open=0.0,
+             hands=MENU_HANDS_A if menu else ((0.09, 0.5, 0.3), (-0.09, 0.5, 0.3)))
+    return _seat([r, a])
+
+
+def _t1_cam(u):
+    e = smooth(u)
+    return Camera(pos=(lerp(-0.2, -0.05, e), 1.25, lerp(3.2, 2.95, e)), target=(0.0, 0.45, 0.0), fov=42)
+
+
+def _t1_char(u):
+    t = u * 191 / FPS
+    k = kokoron(x=-0.85, z=0.55, yaw=0.45, expression="normal", blush=0.5, props=("mug",), arm_raise=1.0,
+                head_tilt=0.06 * math.sin(t * 1.2))
+    k.bob += 0.08
+    return [_breathe(k, t, 0.0, 0.015)] + _couple_cafe(t)
+
+
+def _t2_cam(u):
+    e = smooth(u)
+    return Camera(pos=(lerp(0.8, 0.7, e), 0.95, lerp(1.9, 1.7, e)), target=(0.8, 0.55, -0.4), fov=40)
+
+
+def _t2_char(u):
+    t = u * 191 / FPS
+    k = kokoron(x=1.75, z=-0.3, yaw=-0.5, expression="happy", blush=0.6, hands=((0.12, 0.45, 0.32), (-0.12, 0.45, 0.32)))
+    return _couple_cafe(t, menu=True) + [_breathe(k, t, 0.0, 0.02)]
+
+
+def _t3_cam(u):
+    e = smooth(u)
+    return Camera(pos=(lerp(-0.05, 0.05, e), 1.25, lerp(3.0, 2.8, e)), target=(0.05, 0.45, 0.0), fov=42)
+
+
+def _t3_char(u):
+    t = u * 191 / FPS
+    sniff = smooth(min(1.0, u / 0.3))
+    k = kokoron(x=-0.75, z=0.55, yaw=0.35, expression="happy", blush=0.7, head_tilt=-0.1 * sniff,
+                hands=((0.1, 0.5, 0.34), (-0.1, 0.5, 0.34)))   # 胸の前で手をあわせる
+    k.bob += 0.08
+    k.squash = 1 + 0.03 * math.sin(min(1.0, u / 0.3) * math.pi)   # スゥー（息を吸ってふくらむ）
+    return [k] + _couple_cafe(t, menu=True)
+
+
+def _t4_cam(u):
+    e = smooth(u)
+    return Camera(pos=(lerp(-0.55, -0.6, e), 1.0, lerp(2.7, 2.45, e)), target=(-0.65, 0.6, 0.4), fov=40)
+
+
+def _t4_char(u):
+    t = u * 239 / FPS
+    k = kokoron(x=-0.65, z=0.45, yaw=0.0, expression="happy", blush=0.7, head_tilt=0.07 * math.sin(t * 1.1),
+                hands=((0.17, 0.3 + 0.03 * math.sin(t * 2), 0.4), (-0.17, 0.32, 0.4)))   # お腹をなでなで
+    k.bob += 0.08
+    return [_breathe(k, t, 0.0, 0.025)]
+
+
+TOKI_SHOTS = [
+    Shot("1_pink", 192, _t1_cam, _t1_char, TOKI_WIDE, music="healing", lines=[
+        Line("renren", "", 0.0, 8.0, style="pinkaura"), Line("aiai", "", 0.0, 8.0, style="pinkaura"),
+        Line(None, "（ぽわわ〜ん）@0.62,0.06", 0.3, 8.0, style="onoma"),
+        Line("kokoron", "……今日も、あっちの テーブルだけ ピンク色の空気が すごいねぇ……。", 0.6, 7.8),
+    ]),
+    Shot("2_menu", 192, _t2_cam, _t2_char, TOKI_MENU, music="romance", lines=[
+        Line(None, "", 0.0, 8.0, style="sparkle"),
+        Line("narrator", "こころんくんは、空気中の『ときめき指数』が 視覚化できるのです（？）", 0.4, 7.8, style="caption"),
+    ]),
+    Shot("3_sweet", 192, _t3_cam, _t3_char, TOKI_SWEET, music="healing", lines=[
+        Line("renren", "", 0.0, 8.0, style="pinkaura"), Line("aiai", "", 0.0, 8.0, style="pinkaura"),
+        Line(None, "", 0.0, 8.0, style="sparkle"),
+        Line("aiai", "", 0.2, 8.0, style="hearts"), Line("renren", "", 0.5, 8.0, style="hearts"),
+        Line("kokoron", "（スゥー……）", 0.2, 1.8, style="think"),
+        Line("kokoron", "", 1.8, 8.0, style="breath"),
+        Line("kokoron", "……はぁ、今日の空気は 特別に甘いねぇ。砂糖入れなくても 美味しいよぉ……。", 1.9, 7.8),
+    ]),
+    Shot("4_full", 240, _t4_cam, _t4_char, TOKI_FULL, music="lullaby", sfx=[(0.2, "sparkle", 0.6)], lines=[
+        Line(None, "pink", 0.0, 10.0, style="warm"), Line(None, "", 0.0, 10.0, style="sparkle"),
+        Line("kokoron", "二人が幸せだと、僕のお腹も 心も、いーっぱいに なるんだよぉ……（ほわぁ）", 0.4, 9.6),
+    ]),
+]
+
 SCENES = {"snow": SNOW_SHOTS, "renren": RENREN_SHOTS, "renren_sheet": RENREN_SHEET,
           "aiai_sheet": AIAI_SHEET, "lala_sheet": LALA_SHEET,
           "kokoron_sheet": KOKORON_SHEET, "cast_sheet": CAST_SHEET,
           "bento": BENTO_SHOTS, "date": DATE_SHOTS, "seasons": SEASON_SHOTS, "warm": WARM_SHOTS,
           "bye": BYE_SHOTS, "push": PUSH_SHOTS,
-          "reply": REPLY_SHOTS, "sing": SING_SHOTS, "love": LOVE_SHOTS, "peek": PEEK_SHOTS, "night": NIGHT_SHOTS, "hinata": HINATA_SHOTS, "cake": CAKE_SHOTS, "fuwa": FUWA_SHOTS, "yuki": YUKI_SHOTS, "puru": PURU_SHOTS, "chika": CHIKA_SHOTS, "kotatsu": KOTA_SHOTS}
+          "reply": REPLY_SHOTS, "sing": SING_SHOTS, "love": LOVE_SHOTS, "peek": PEEK_SHOTS, "night": NIGHT_SHOTS, "hinata": HINATA_SHOTS, "cake": CAKE_SHOTS, "fuwa": FUWA_SHOTS, "yuki": YUKI_SHOTS, "puru": PURU_SHOTS, "chika": CHIKA_SHOTS, "kotatsu": KOTA_SHOTS, "toki": TOKI_SHOTS}
 
 
 # 作品ごとのBGM（曲調, シード）。曲調の一覧は `python music.py`
 SCENE_MUSIC = {"snow": ("snow", 1), "renren": ("sunny", 1), "bento": ("kitchen", 1),
-               "date": ("romance", 1), "seasons": ("sunny", 1), "warm": ("snow", 2), "bye": ("romance", 2), "push": ("mischief", 2), "reply": ("lullaby", 1), "sing": ("snow", 3), "love": ("romance", 3), "peek": ("kitchen", 3), "night": ("lullaby", 2), "hinata": ("healing", 3), "cake": ("kitchen", 4), "fuwa": ("healing", 4), "yuki": ("sunny", 4), "puru": ("healing", 5), "chika": ("romance", 5), "kotatsu": ("healing", 6)}
+               "date": ("romance", 1), "seasons": ("sunny", 1), "warm": ("snow", 2), "bye": ("romance", 2), "push": ("mischief", 2), "reply": ("lullaby", 1), "sing": ("snow", 3), "love": ("romance", 3), "peek": ("kitchen", 3), "night": ("lullaby", 2), "hinata": ("healing", 3), "cake": ("kitchen", 4), "fuwa": ("healing", 4), "yuki": ("sunny", 4), "puru": ("healing", 5), "chika": ("romance", 5), "kotatsu": ("healing", 6), "toki": ("healing", 7)}
 CURRENT = "snow"
 
 
