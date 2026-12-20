@@ -2523,17 +2523,160 @@ CHIKA_SHOTS = [
     ]),
 ]
 
+# ---------------------------------------------------------------- 四コマ「こたつとお別れ」（こころんくん × れんれんくん）
+# こたつを片づけたくない → 広い部屋でスースー → 日だまりを見つける → 春のぽかぽか
+
+KOTA_RED = (0.85, 0.36, 0.3)
+KOTA_ORANGE = (0.96, 0.62, 0.36)
+WOOD = (0.78, 0.56, 0.34)
+
+
+def _sun_window(x0, curtain, glass=(0.75, 0.88, 0.98), sunny=False):
+    """窓：明るいガラス・窓わく・カーテン（奥の壁）"""
+    z = -1.13
+    b = [((x0, 1.15, z), (0.6, 0.72, 0.02), glass, 0.0, True),
+         ((x0, 1.15, z + 0.03), (0.022, 0.75, 0.02), (0.92, 0.93, 0.95), 0.005),   # 窓わく（たて）
+         ((x0, 0.42, z + 0.04), (0.66, 0.03, 0.05), (0.92, 0.93, 0.95), 0.005),    # 窓のふち
+         ((x0 - 0.72, 1.15, z + 0.1), (0.13, 0.85, 0.05), curtain, 0.05),
+         ((x0 + 0.72, 1.15, z + 0.1), (0.13, 0.85, 0.05), curtain, 0.05)]
+    if sunny:   # 外の緑
+        b.append(((x0, 0.62, z + 0.005), (0.58, 0.18, 0.01), (0.55, 0.78, 0.45), 0.05, True))
+    return tuple(b)
+
+
+def _tv(x0):
+    """テレビ台とテレビ"""
+    return (((x0, 0.2, -0.95), (0.5, 0.2, 0.2), WOOD, 0.02),
+            ((x0 - 0.2, 0.2, -0.74), (0.2, 0.14, 0.01), (0.7, 0.5, 0.3), 0.01),
+            ((x0 + 0.2, 0.2, -0.74), (0.2, 0.14, 0.01), (0.7, 0.5, 0.3), 0.01),
+            ((x0, 0.68, -1.0), (0.4, 0.26, 0.04), (0.18, 0.18, 0.22), 0.02),
+            ((x0, 0.68, -0.955), (0.36, 0.22, 0.005), (0.28, 0.3, 0.36), 0.0))
+
+
+def _kotatsu(cx, cz):
+    """こたつ：天板・赤いふとん＋オレンジのチェック・白いふち"""
+    fz = cz + 0.6
+    b = [((cx, 0.64, cz), (0.78, 0.035, 0.66), WOOD, 0.02),                    # 天板
+         ((cx, 0.31, cz), (0.72, 0.31, 0.58), KOTA_RED, 0.1),                 # ふとん
+         ((cx, 0.03, cz), (0.86, 0.03, 0.72), (0.98, 0.96, 0.92), 0.03)]      # 白いふち
+    for i in range(4):
+        for j in range(2):
+            if (i + j) % 2 == 0:
+                b.append(((cx - 0.54 + 0.36 * i, 0.43 - 0.24 * j, fz - 0.005), (0.14, 0.1, 0.012), KOTA_ORANGE, 0.01))
+                b.append(((cx + 0.725, 0.43 - 0.24 * j, cz - 0.4 + 0.27 * i), (0.012, 0.1, 0.1), KOTA_ORANGE, 0.01))
+    return tuple(b)
+
+
+def _mikan_box(x0, z0):
+    """みかんの入った箱"""
+    b = [((x0, 0.1, z0), (0.3, 0.1, 0.22), (0.82, 0.66, 0.44), 0.01)]
+    for i, col in enumerate(((1.0, 0.6, 0.15), (1.0, 0.65, 0.2), (0.55, 0.75, 0.4), (1.0, 0.6, 0.15))):
+        b.append(((x0 - 0.2 + 0.13 * i, 0.22, z0), (0.07, 0.06, 0.07), col, 0.0, False, "ball"))
+    return tuple(b)
+
+
+def _sunspot(x, z, r=0.55, a=1.0):
+    """床の日だまり（光る楕円）"""
+    return (((x, 0.0, z), (r, 0.006, 0), (1.0, 0.93 * a + 0.05, 0.62), 0.0, True, "cyl"),)
+
+
+ROOM_KOTATSU = _room_look((1.0, 0.92, 0.8), _tv(-1.35) + _kotatsu(-0.1, -0.35) + _mikan_box(1.35, 0.75))
+ROOM_EMPTY = _room_look((0.86, 0.9, 0.96), _sun_window(0.2, (0.55, 0.78, 0.45)) + _tv(-1.6))
+ROOM_SUNNY = _room_look((1.0, 0.9, 0.74), _sun_window(-0.6, (0.95, 0.62, 0.5), glass=(1.0, 0.95, 0.75), sunny=True)
+                        + _sunspot(-0.35, 0.35))
+ROOM_POKA = _room_look((1.0, 0.86, 0.64), _sun_window(-0.9, (0.95, 0.62, 0.5), glass=(1.0, 0.95, 0.75), sunny=True)
+                       + _sunspot(0.05, 0.05, r=0.85))
+
+
+def _o1_cam(u):
+    e = smooth(u)
+    return Camera(pos=(lerp(0.2, 0.05, e), 1.7, lerp(4.2, 3.8, e)), target=(0.0, 0.5, 0.0), fov=40)
+
+
+def _o1_char(u):
+    t = u * 191 / FPS
+    sob = math.sin(t * 9)
+    k = kokoron(x=-0.95, z=0.45, yaw=0.6, expression="normal", blush=0.5, ear_droop=0.0,
+                head_tilt=0.06 * sob, hands=((0.45, 0.42, 0.2), (0.15, 0.45, 0.35)))   # ふとんにしがみつく
+    k.squash = 1 + 0.02 * sob
+    r = renren(x=0.95, z=-0.2, pose="sit", yaw=-0.55, eye_size=1.15, mouth_open=0.5 + 0.2 * math.sin(t * 5),
+               ear_droop=0.25, head_tilt=0.08, hands=((0.22, 0.6, 0.3), (-0.22, 0.6, 0.3)), tail_wag=0.1)
+    return [k, r]
+
+
+def _o2_cam(u):
+    e = smooth(u)
+    return Camera(pos=(0.0, 1.5, lerp(4.6, 4.0, e)), target=(0.0, 0.6, -0.2), fov=42)
+
+
+def _o2_char(u):
+    t = u * 191 / FPS
+    jig = math.sin(t * 22)
+    k = kokoron(x=0.05 + 0.01 * jig, z=-0.1, expression="normal", blush=0.3, head_tilt=0.02 * jig,
+                hands=((0.12, 0.5, 0.32), (-0.12, 0.5, 0.32)))   # 胸の前で羽をあわせる
+    return [_breathe(k, t, 0.0, 0.015)]
+
+
+def _o3_cam(u):
+    e = smooth(u)
+    return Camera(pos=(lerp(0.4, 0.2, e), 1.4, lerp(4.0, 3.6, e)), target=(-0.1, 0.4, 0.0), fov=40)
+
+
+def _o3_char(u):
+    t = u * 191 / FPS
+    look = smooth(min(1.0, u / 0.35))
+    k = kokoron(x=0.85 - 0.15 * smooth(u), z=0.3, yaw=-0.2 - 0.5 * look, expression="normal", blush=0.4 + 0.2 * look,
+                head_tilt=0.1 * look, eye_size=1.0 + 0.15 * look)
+    return [_breathe(k, t, 0.0, 0.02)]
+
+
+def _o4_cam(u):
+    e = smooth(u)
+    return Camera(pos=(lerp(0.15, 0.0, e), 1.25, lerp(3.5, 3.1, e)), target=(0.05, 0.45, 0.0), fov=40)
+
+
+def _o4_char(u):
+    t = u * 239 / FPS
+    k = kokoron(x=0.05, z=0.0, lean=-0.55 + 0.03 * math.sin(t * 1.6), expression="happy", blush=0.7,
+                hands=((0.5, 0.55 + 0.04 * math.sin(t * 1.3), 0.0), (-0.5, 0.55 + 0.04 * math.sin(t * 1.3 + 1), 0.0)))
+    return [_breathe(k, t, 0.0, 0.025)]
+
+
+KOTA_SHOTS = [
+    Shot("1_kotatsu", 192, _o1_cam, _o1_char, ROOM_KOTATSU, music="mischief", lines=[
+        Line("kokoron", "", 0.2, 8.0, style="tears"), Line("renren", "", 0.3, 8.0, style="sweat"),
+        Line("renren", "こころん、もう春だから しまわないと！", 0.3, 3.6),
+        Line("kokoron", "やだぁ……こたもん 行かないでぇ……。もっと温めてよぉ……", 3.8, 7.8),
+    ]),
+    Shot("2_empty", 192, _o2_cam, _o2_char, ROOM_EMPTY, music="rain", lines=[
+        Line("kokoron", "", 0.0, 8.0, style="chill"), Line("kokoron", "", 0.2, 8.0, style="shiver"),
+        Line("kokoron", "……お部屋、広くなっちゃったねぇ。なんだか スースー", 0.4, 4.4),
+        Line("kokoron", "なんだか スースー するよぉ……", 4.6, 7.8),
+    ]),
+    Shot("3_sun", 192, _o3_cam, _o3_char, ROOM_SUNNY, music="healing", sfx=[(0.6, "sparkle", 0.5)], lines=[
+        Line(None, "", 0.4, 8.0, style="warm"), Line(None, "", 0.6, 8.0, style="sparkle"),
+        Line("kokoron", "ん……？ わぁ……", 0.6, 2.8),
+        Line("kokoron", "お日様が、お部屋に 入ってきたねぇ……", 3.0, 7.8),
+    ]),
+    Shot("4_poka", 240, _o4_cam, _o4_char, ROOM_POKA, music="lullaby", lines=[
+        Line(None, "", 0.0, 10.0, style="warm"), Line(None, "", 0.0, 10.0, style="sparkle"),
+        Line("kokoron", "", 0.0, 10.0, style="glow"), Line("kokoron", "", 0.3, 10.0, style="breath"),
+        Line("kokoron", "……春の温かいのも、気持ちいいねぇ……。ポカポカだぁ……（うっとり）", 0.3, 5.0),
+        Line("narrator", "新しい季節の温かさを、見つけたようです。", 5.2, 9.8, style="caption"),
+    ]),
+]
+
 SCENES = {"snow": SNOW_SHOTS, "renren": RENREN_SHOTS, "renren_sheet": RENREN_SHEET,
           "aiai_sheet": AIAI_SHEET, "lala_sheet": LALA_SHEET,
           "kokoron_sheet": KOKORON_SHEET, "cast_sheet": CAST_SHEET,
           "bento": BENTO_SHOTS, "date": DATE_SHOTS, "seasons": SEASON_SHOTS, "warm": WARM_SHOTS,
           "bye": BYE_SHOTS, "push": PUSH_SHOTS,
-          "reply": REPLY_SHOTS, "sing": SING_SHOTS, "love": LOVE_SHOTS, "peek": PEEK_SHOTS, "night": NIGHT_SHOTS, "hinata": HINATA_SHOTS, "cake": CAKE_SHOTS, "fuwa": FUWA_SHOTS, "yuki": YUKI_SHOTS, "puru": PURU_SHOTS, "chika": CHIKA_SHOTS}
+          "reply": REPLY_SHOTS, "sing": SING_SHOTS, "love": LOVE_SHOTS, "peek": PEEK_SHOTS, "night": NIGHT_SHOTS, "hinata": HINATA_SHOTS, "cake": CAKE_SHOTS, "fuwa": FUWA_SHOTS, "yuki": YUKI_SHOTS, "puru": PURU_SHOTS, "chika": CHIKA_SHOTS, "kotatsu": KOTA_SHOTS}
 
 
 # 作品ごとのBGM（曲調, シード）。曲調の一覧は `python music.py`
 SCENE_MUSIC = {"snow": ("snow", 1), "renren": ("sunny", 1), "bento": ("kitchen", 1),
-               "date": ("romance", 1), "seasons": ("sunny", 1), "warm": ("snow", 2), "bye": ("romance", 2), "push": ("mischief", 2), "reply": ("lullaby", 1), "sing": ("snow", 3), "love": ("romance", 3), "peek": ("kitchen", 3), "night": ("lullaby", 2), "hinata": ("healing", 3), "cake": ("kitchen", 4), "fuwa": ("healing", 4), "yuki": ("sunny", 4), "puru": ("healing", 5), "chika": ("romance", 5)}
+               "date": ("romance", 1), "seasons": ("sunny", 1), "warm": ("snow", 2), "bye": ("romance", 2), "push": ("mischief", 2), "reply": ("lullaby", 1), "sing": ("snow", 3), "love": ("romance", 3), "peek": ("kitchen", 3), "night": ("lullaby", 2), "hinata": ("healing", 3), "cake": ("kitchen", 4), "fuwa": ("healing", 4), "yuki": ("sunny", 4), "puru": ("healing", 5), "chika": ("romance", 5), "kotatsu": ("healing", 6)}
 CURRENT = "snow"
 
 
