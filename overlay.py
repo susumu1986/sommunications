@@ -337,7 +337,7 @@ def draw_credit(img, names):
 
 EFFECTS = ("shiver", "breath", "glow", "warm", "surprise", "burst", "gloom", "sweat", "tears", "sparkle",
            "phone", "pikon", "caption", "clock", "notes", "lyric", "lyricink", "porthole",
-           "onoma", "flowers", "zzz", "chill")   # セリフではない演出（Line の style に指定）
+           "onoma", "flowers", "zzz", "chill", "pinkaura")   # セリフではない演出（Line の style に指定）
 
 
 def _fade(t_in, t_out, a=0.3, b=0.4):
@@ -835,6 +835,8 @@ def draw_effects(out, lines, heads, t_local):
             draw_breath(out, a, r, t_local + 0.37 * len(ln.speaker), k, side=-1 if a[0] < out.size[0] / 2 else 1)
         elif ln.style == "glow":
             draw_glow(out, a, r, t_local, k)
+        elif ln.style == "pinkaura":   # ときめきオーラ（ピンク）
+            draw_glow(out, a, r, t_local, k * 0.55, col=(255, 120, 190))
         elif ln.style == "chill":   # ひんやりオーラ（青）
             draw_glow(out, a, r, t_local, k, col=(90, 170, 255))
         elif ln.style == "surprise":
@@ -861,7 +863,7 @@ def compose(img, shot, u, t_local):
     heads = head_positions(shot, u, W, H)
     avoid = [(face_rect(a, r), 0.25) for a, r in heads.values()]   # 顔は隠さない
     # 演出は先に（光・色 → その上に吹き出し）。glow と warm は下に敷く
-    order = {"porthole": -1, "warm": 0, "burst": 0, "sparkle": 0, "flowers": 0, "clock": 0, "onoma": 4, "glow": 1, "chill": 1, "phone": 3, "pikon": 4, "caption": 4}
+    order = {"porthole": -1, "warm": 0, "burst": 0, "sparkle": 0, "flowers": 0, "clock": 0, "onoma": 4, "glow": 1, "chill": 1, "pinkaura": 1, "phone": 3, "pikon": 4, "caption": 4}
     draw_effects(out, sorted(lines, key=lambda l: order.get(l.style, 2)), heads, t_local)
     for ln in lines:   # もやもや雲の上には吹き出しを置かない
         if ln.style == "gloom" and ln.speaker in heads:
