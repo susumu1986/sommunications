@@ -2793,17 +2793,133 @@ TOKI_SHOTS = [
     ]),
 ]
 
+# ---------------------------------------------------------------- 四コマ「ララちゃんの作戦」（ララちゃん × れんれんくん・あいあいちゃん・こころんくん）
+# お菓子を渡してきなさい！ → 柱のかげで作戦勝ち → デレデレしちゃって、つまんない → こころんくんのペロペロキャンディ
+
+TSUN_WALL = (1.0, 0.86, 0.88)
+
+
+def _gift(x, y, z, col=(0.5, 0.82, 0.72), s=1.0):
+    """リボンつきのプレゼントの箱"""
+    rb = (0.92, 0.3, 0.32)
+    return [((x, y, z), (0.13 * s, 0.11 * s, 0.11 * s), col, 0.01),
+            ((x, y, z), (0.135 * s, 0.11 * s, 0.02 * s), rb, 0.005),
+            ((x, y, z), (0.02 * s, 0.11 * s, 0.115 * s), rb, 0.005),
+            ((x - 0.04 * s, y + 0.13 * s, z), (0.045 * s, 0.03 * s, 0.02 * s), rb, 0.0, False, "ball"),
+            ((x + 0.04 * s, y + 0.13 * s, z), (0.045 * s, 0.03 * s, 0.02 * s), rb, 0.0, False, "ball")]
+
+
+def _lolly(x, y, z, col=(0.75, 0.55, 0.95)):
+    """ペロペロキャンディ"""
+    return [((x, y - 0.12, z), (0.008, 0.12, 0), (1.0, 1.0, 1.0), 0.004, False, "cyl"),
+            ((x, y + 0.04, z), (0.065, 0.065, 0.02), col, 0.0, False, "ball"),
+            ((x, y + 0.04, z + 0.018), (0.035, 0.035, 0.005), (1.0, 0.95, 1.0), 0.0, False, "ball")]
+
+
+TSUN_GIVE = _room_look(TSUN_WALL, _gift(0.0, 0.5, 0.25))
+TSUN_PILLAR = _room_look(TSUN_WALL, [((-0.5, 1.2, 0.55), (0.14, 1.2, 0.14), (0.88, 0.85, 0.86), 0.02)]
+                         + _gift(0.66, 0.5, -0.38, col=(1.0, 0.75, 0.82), s=0.8))
+TSUN_SAD = _room_look((0.92, 0.86, 0.95), _gift(-0.72, 0.5, -0.1, col=(1.0, 0.75, 0.82), s=0.8))
+TSUN_CANDY = _room_look(TSUN_WALL, _lolly(-0.18, 0.42, 0.42) + _lolly(0.42, 0.62, 0.42, col=(1.0, 0.5, 0.6)))
+
+
+def _u1_cam(u):
+    e = smooth(u)
+    return Camera(pos=(lerp(-0.1, 0.05, e), 1.0, lerp(2.7, 2.45, e)), target=(0.0, 0.62, 0.0), fov=40)
+
+
+def _u1_char(u):
+    t = u * 191 / FPS
+    la = lala(x=-0.45, z=0.0, pose="stand", yaw=0.45, expression="normal", blush=0.4, mouth_open=0.6,
+              head_tilt=-0.08, tail_wag=0.4 * math.sin(t * 3))
+    la.hands = ((0.32, 0.45, 0.42), (0.05, 0.45, 0.5))      # お菓子の箱をぐいっと差し出す
+    r = renren(x=0.45, z=0.0, pose="stand", yaw=-0.45, eye_size=1.15, mouth_open=0.4, ear_droop=0.2,
+               head_tilt=0.06, tail_wag=0.2 * math.sin(t * 4), hands=((-0.05, 0.45, 0.5), (-0.32, 0.45, 0.42)))
+    return [la, r]
+
+
+def _u2_cam(u):
+    e = smooth(u)
+    return Camera(pos=(lerp(-0.2, -0.05, e), 1.1, lerp(3.2, 2.95, e)), target=(0.0, 0.55, -0.1), fov=42)
+
+
+def _u2_char(u):
+    t = u * 191 / FPS
+    la = lala(x=-0.82, z=0.15, pose="stand", yaw=0.35, expression="smug", blush=0.4, mouth_open=0.4,
+              head_tilt=-0.15, tail_wag=0.6 * math.sin(t * 3))
+    la.hands = ((0.3, 0.62, 0.35), None)                    # 柱に手をかけて、のぞく
+    r = renren(x=0.32, z=-0.5, pose="stand", yaw=0.6, blush=0.6, mouth_open=0.4, tail_wag=math.sin(t * 6),
+               hands=((0.32, 0.45, 0.4), (0.1, 0.45, 0.45)))
+    a = aiai(x=1.0, z=-0.5, yaw=-0.6, expression="happy", blink=1.0, blush=0.7, mouth_open=0.0,
+             hands=((0.09, 0.5, 0.3), (-0.09, 0.5, 0.3)))
+    return [la, r, a]
+
+
+def _u3_cam(u):
+    e = smooth(u)
+    return Camera(pos=(lerp(0.1, 0.0, e), 1.0, lerp(3.0, 2.75, e)), target=(0.0, 0.6, 0.0), fov=42)
+
+
+def _u3_char(u):
+    t = u * 191 / FPS
+    r = renren(x=-1.05, z=-0.3, pose="stand", yaw=0.45, expression="happy", blush=0.7, mouth_open=0.5,
+               tail_wag=math.sin(t * 7), hands=((0.32, 0.45, 0.4), (0.1, 0.45, 0.45)))
+    a = aiai(x=-0.35, z=-0.3, yaw=-0.45, expression="happy", blink=1.0, blush=0.8, mouth_open=0.0,
+             head_tilt=0.08 * math.sin(t * 1.4), hands=((0.09, 0.5, 0.3), (-0.09, 0.5, 0.3)))
+    la = lala(x=0.7, z=0.35, pose="stand", yaw=-0.3, expression="normal", blush=0.5, mouth_open=0.0,
+              ear_droop=0.4, eye_size=1.1, head_tilt=0.06, tail_wag=0.1 * math.sin(t))
+    la.hands = ((0.09, 0.5, 0.3), (-0.09, 0.5, 0.3))     # 口もとで両手をぎゅっ
+    return [r, a, la]
+
+
+def _u4_cam(u):
+    e = smooth(u)
+    return Camera(pos=(lerp(0.0, 0.05, e), 1.0, lerp(2.6, 2.4, e)), target=(0.05, 0.62, 0.0), fov=40)
+
+
+def _u4_char(u):
+    t = u * 239 / FPS
+    k = kokoron(x=-0.45, z=0.0, yaw=0.35, expression="happy", blush=0.6, head_tilt=0.08 * math.sin(t * 1.2),
+                hands=((0.26, 0.42, 0.38), (-0.3, 0.35, 0.15)))   # キャンディを差し出す
+    la = lala(x=0.42, z=0.0, pose="stand", yaw=-0.3, expression="normal", blush=0.9, mouth_open=0.5,
+              head_tilt=-0.1, tail_wag=0.5 * math.sin(t * 4))
+    la.hands = ((0.0, 0.58, 0.4), None)                     # キャンディを口もとに
+    return [_breathe(k, t, 0.0, 0.02), la]
+
+
+TSUN_SHOTS = [
+    Shot("1_give", 192, _u1_cam, _u1_char, TSUN_GIVE, music="mischief", lines=[
+        Line("renren", "", 0.2, 8.0, style="sweat"),
+        Line("lala", "あんたの そのヘタレ、あんたと、見てて イライラするのよ！", 0.3, 4.2),
+        Line("lala", "ほら、このお菓子を あいあいに 渡してきなさい！", 4.4, 7.8),
+    ]),
+    Shot("2_peek", 192, _u2_cam, _u2_char, TSUN_PILLAR, music="romance", lines=[
+        Line("aiai", "", 0.3, 8.0, style="hearts"), Line("renren", "", 0.3, 8.0, style="sweat"),
+        Line("lala", "ふん、私の作戦勝ちね。これで 一件落着……な はずよね。", 0.4, 7.8),
+    ]),
+    Shot("3_sulk", 192, _u3_cam, _u3_char, TSUN_SAD, music="rain", lines=[
+        Line("renren", "", 0.0, 8.0, style="hearts"), Line("aiai", "", 0.2, 8.0, style="hearts"),
+        Line("lala", "", 0.3, 8.0, style="tears"),
+        Line("lala", "（小声）……なによ、あんなに デレデレしちゃって。つまんないわ。", 0.5, 7.8),
+    ]),
+    Shot("4_candy", 240, _u4_cam, _u4_char, TSUN_CANDY, music="healing", sfx=[(5.0, "boing", 0.6)], lines=[
+        Line("kokoron", "ララちゃん、ララちゃんも、お疲れ様だねぇ。", 0.4, 4.6),
+        Line(None, "ぷんっ@0.86,0.1", 4.8, 10.0, style="onoma"),
+        Line("lala", "なによっ！ 私はただ、暇つぶしを してただけ なんだからねっ！", 4.8, 9.6),
+    ]),
+]
+
 SCENES = {"snow": SNOW_SHOTS, "renren": RENREN_SHOTS, "renren_sheet": RENREN_SHEET,
           "aiai_sheet": AIAI_SHEET, "lala_sheet": LALA_SHEET,
           "kokoron_sheet": KOKORON_SHEET, "cast_sheet": CAST_SHEET,
           "bento": BENTO_SHOTS, "date": DATE_SHOTS, "seasons": SEASON_SHOTS, "warm": WARM_SHOTS,
           "bye": BYE_SHOTS, "push": PUSH_SHOTS,
-          "reply": REPLY_SHOTS, "sing": SING_SHOTS, "love": LOVE_SHOTS, "peek": PEEK_SHOTS, "night": NIGHT_SHOTS, "hinata": HINATA_SHOTS, "cake": CAKE_SHOTS, "fuwa": FUWA_SHOTS, "yuki": YUKI_SHOTS, "puru": PURU_SHOTS, "chika": CHIKA_SHOTS, "kotatsu": KOTA_SHOTS, "toki": TOKI_SHOTS}
+          "reply": REPLY_SHOTS, "sing": SING_SHOTS, "love": LOVE_SHOTS, "peek": PEEK_SHOTS, "night": NIGHT_SHOTS, "hinata": HINATA_SHOTS, "cake": CAKE_SHOTS, "fuwa": FUWA_SHOTS, "yuki": YUKI_SHOTS, "puru": PURU_SHOTS, "chika": CHIKA_SHOTS, "kotatsu": KOTA_SHOTS, "toki": TOKI_SHOTS, "tsun": TSUN_SHOTS}
 
 
 # 作品ごとのBGM（曲調, シード）。曲調の一覧は `python music.py`
 SCENE_MUSIC = {"snow": ("snow", 1), "renren": ("sunny", 1), "bento": ("kitchen", 1),
-               "date": ("romance", 1), "seasons": ("sunny", 1), "warm": ("snow", 2), "bye": ("romance", 2), "push": ("mischief", 2), "reply": ("lullaby", 1), "sing": ("snow", 3), "love": ("romance", 3), "peek": ("kitchen", 3), "night": ("lullaby", 2), "hinata": ("healing", 3), "cake": ("kitchen", 4), "fuwa": ("healing", 4), "yuki": ("sunny", 4), "puru": ("healing", 5), "chika": ("romance", 5), "kotatsu": ("healing", 6), "toki": ("healing", 7)}
+               "date": ("romance", 1), "seasons": ("sunny", 1), "warm": ("snow", 2), "bye": ("romance", 2), "push": ("mischief", 2), "reply": ("lullaby", 1), "sing": ("snow", 3), "love": ("romance", 3), "peek": ("kitchen", 3), "night": ("lullaby", 2), "hinata": ("healing", 3), "cake": ("kitchen", 4), "fuwa": ("healing", 4), "yuki": ("sunny", 4), "puru": ("healing", 5), "chika": ("romance", 5), "kotatsu": ("healing", 6), "toki": ("healing", 7), "tsun": ("mischief", 6)}
 CURRENT = "snow"
 
 
