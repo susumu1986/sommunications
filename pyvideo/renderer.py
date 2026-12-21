@@ -294,6 +294,12 @@ class World:
                 dx = np.sqrt((p[:, 0] - cx) ** 2 + (p[:, 2] - cz) ** 2) - (half[0] - rr)
                 dy = np.abs(p[:, 1] - cy) - (half[1] - rr)
                 dd = (np.sqrt(np.maximum(dx, 0) ** 2 + np.maximum(dy, 0) ** 2) + np.minimum(np.maximum(dx, dy), 0) - rr)
+            elif shape == "cone":  # 縦の円すい（クリスマスツリー）：半幅x=底の半径, 半幅y=高さの半分
+                R, hh = half[0], half[1]
+                yl = p[:, 1] - cy
+                rad = np.sqrt((p[:, 0] - cx) ** 2 + (p[:, 2] - cz) ** 2)
+                k = 2 * hh / math.sqrt(4 * hh * hh + R * R)
+                dd = np.maximum((rad - R * (hh - yl) / (2 * hh)) * k, np.abs(yl) - hh) - rr
             elif shape == "ball":
                 dd = np.sqrt((p[:, 0] - cx) ** 2 + ((p[:, 1] - cy) * half[0] / half[1]) ** 2
                              + ((p[:, 2] - cz) * half[0] / half[2]) ** 2) - half[0]

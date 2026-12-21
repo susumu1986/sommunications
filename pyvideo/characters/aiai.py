@@ -288,4 +288,5 @@ class Aiai(Renren):
         col[mat == MUFFLER] = MUFFLER_COL
         col[mat == HEART] = HEART_COL
         self.paint_phone(q, mat, col)
+        self.paint_winter(q, mat, col)
         return col

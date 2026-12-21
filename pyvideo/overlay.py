@@ -613,8 +613,12 @@ def draw_caption(img, text, k):
     layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
     d = ImageDraw.Draw(layer)
     f = font(int(H / 20))
+    right = text.endswith("@r")   # 「…@r」で右上に置く（四コマの説明書きの位置）
+    text = text[:-2] if right else text
     bx = d.textbbox((0, 0), text, font=f)
     x, y, pad = W * 0.03, H * 0.04, H * 0.018
+    if right:
+        x = W * 0.97 - bx[2] - pad * 2
     d.rectangle((x, y, x + bx[2] + pad * 2, y + bx[3] + pad * 2), fill=(255, 252, 240, int(240 * k)),
                 outline=(*INK, int(255 * k)), width=max(2, int(H / 240)))
     d.text((x + pad, y + pad), text, font=f, fill=(*INK, int(255 * k)))

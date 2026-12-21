@@ -22,6 +22,7 @@ SNACK_COL = np.array((0.22, 0.45, 0.88), F)
 SNACK_YEL = np.array((1.0, 0.8, 0.25), F)
 SNACK_ORG = np.array((0.98, 0.5, 0.18), F)
 BAGS = np.array((0.5, 0.36, 0.55), F)   # 寝不足のくま
+SCARF_R, CUP, GIFT, MUFF = 44, 45, 46, 47   # 冬の小物：赤いチェックのマフラー("scarf_red")・ココアのカップ("cocoa")・プレゼント("gift"/"gift_red")・耳あて("earmuffs")
 PHONE = 36  # スマホ（props=("phone",)。おすわりで arm_raise≈1 のとき両手で持つ）
 PHONE_CASE = np.array((0.96, 0.62, 0.72), F)
 PHONE_SCREEN = np.array((0.80, 0.93, 1.0), F)
@@ -200,6 +201,9 @@ class Renren:
             self.mats = self.outline_mats = tuple(self.mats) + (CAP, CAP_POM)
         if "snack" in c.props:
             self.mats = self.outline_mats = tuple(self.mats) + (SNACK,)
+        for pr, m in (("scarf_red", SCARF_R), ("cocoa", CUP), ("gift", GIFT), ("gift_red", GIFT), ("earmuffs", MUFF)):
+            if pr in c.props and m not in self.mats:
+                self.mats = self.outline_mats = tuple(self.mats) + (m,)
         self.L = layout(c)
         self.apply_hands(c)
         # 体を前に倒す（lean）：足元の少し前を支点に回す
@@ -346,6 +350,9 @@ class Renren:
         if "snack" in self.c.props:
             parts.append(self.snack(q)[0])
             mats.append(SNACK)
+        for d_, m_ in self.winter(q):   # 冬の小物（マフラー・耳あて・ココア・プレゼント）
+            parts.append(d_)
+            mats.append(m_)
         for d_, m_ in self.extras(q):   # 継承したキャラの小物（サンタ帽・マフラーなど）
             parts.append(d_)
             mats.append(m_)
@@ -359,6 +366,109 @@ class Renren:
 
     def extras(self, q):
         return []
+
+    # ---- 冬の小物
+    def scarf_geo(self, q):
+        """首まわりのマフラー：(距離, 輪の局所座標)"""
+        stand = self.c.pose == "stand"
+        y0 = 0.35 + self.L["head_off"]
+        rx, rz = (0.235, 0.215) if stand else (0.29, 0.27)
+        v = q - np.array((0.0, y0, -0.01 if stand else -0.02), F)
+        ring = np.sqrt((np.sqrt((v[:, 0] / rx) ** 2 + (v[:, 2] / rz) ** 2) - 1.0) ** 2 * (0.5 * (rx + rz)) ** 2
+                       + (v[:, 1] * 1.15) ** 2) - 0.062
+        tail, _ = round_cone(q, (0.11, y0 - 0.01, rz + 0.02), (0.15, y0 - 0.24, rz + 0.06), 0.055, 0.05)
+        return smin(ring, tail, 0.03), v
+
+    def cup_centers(self):
+        return [tuple(np.array(a[1], F) + np.array((0.0, 0.06, 0.05), F)) for a in self.L["arms"]]
+
+    def cups(self, q):
+        d = np.full(len(q), 1e3, F)
+        for c in self.cup_centers():
+            v = q - np.array(c, F)
+            r = 0.058 - 0.12 * (0.075 - v[:, 1]) * 0.15
+            dx = np.sqrt(v[:, 0] ** 2 + v[:, 2] ** 2) - r
+            dy = np.abs(v[:, 1]) - 0.075
+            d = np.minimum(d, np.sqrt(np.maximum(dx, 0) ** 2 + np.maximum(dy, 0) ** 2) + np.minimum(np.maximum(dx, dy), 0) - 0.006)
+        return d
+
+    def gift_geo(self, q):
+        v = q - np.array(self.heart_at(), F) + np.array((0, 0.02, 0.0), F)
+        b = (0.11, 0.09, 0.075)
+        r = 0.012
+        qx, qy, qz = np.abs(v[:, 0]) - b[0] + r, np.abs(v[:, 1]) - b[1] + r, np.abs(v[:, 2]) - b[2] + r
+        box = np.sqrt(np.maximum(qx, 0) ** 2 + np.maximum(qy, 0) ** 2 + np.maximum(qz, 0) ** 2) + \
+            np.minimum(np.maximum(qx, np.maximum(qy, qz)), 0) - r
+        vm = v.copy()
+        vm[:, 0] = np.abs(vm[:, 0])
+        bow = ellipsoid(vm, (0.04, 0.115, 0.0), (0.045, 0.03, 0.022))
+        return np.minimum(box, bow), v
+
+    def muff_geo(self, h):
+        hc = getattr(self, "HEAD_C", HEAD_C)
+        hr = getattr(self, "HEAD_R", HEAD_R)
+        cy = hc[1] + 0.01
+        hm = mirror(h)
+        muff = ellipsoid(hm, (hr[0] + 0.01, cy, 0.0), (0.065, 0.105, 0.105))
+        R = hr[0] + 0.015
+        ring = np.sqrt((np.sqrt(h[:, 0] ** 2 + ((h[:, 1] - cy) * 0.95) ** 2) - R) ** 2 + (h[:, 2] + 0.02) ** 2) - 0.024
+        ring = np.maximum(ring, cy - h[:, 1])
+        return np.minimum(muff, ring)
+
+    def winter(self, q):
+        pr = self.c.props
+        out = []
+        if "scarf_red" in pr:
+            out.append((self.scarf_geo(q)[0], SCARF_R))
+        if "cocoa" in pr:
+            out.append((self.cups(q), CUP))
+        if "gift" in pr or "gift_red" in pr:
+            out.append((self.gift_geo(q)[0], GIFT))
+        if "earmuffs" in pr:
+            out.append((self.muff_geo(self.head_local(q)), MUFF))
+        return out
+
+    def paint_winter(self, q, mat, col):
+        sel = mat == SCARF_R
+        if sel.any():   # 赤いタータンチェック
+            _, v = self.scarf_geo(q[sel])
+            ang = np.arctan2(v[:, 0], v[:, 2])
+            u1, u2 = np.sin(ang * 7 + v[:, 1] * 8), np.sin(v[:, 1] * 55 + q[sel][:, 0] * 6)
+            c = np.tile(np.array((0.8, 0.13, 0.14), F), (sel.sum(), 1))
+            c[u1 > 0.82] = (0.13, 0.36, 0.2)
+            c[u2 > 0.88] = (0.13, 0.36, 0.2)
+            c[(u1 > 0.72) & (u2 > 0.8)] = (0.1, 0.12, 0.1)
+            c[np.abs(u1) < 0.08] = (0.98, 0.82, 0.3)
+            col[sel] = c
+        sel = mat == CUP
+        if sel.any():   # 紙コップ：白・茶色のスリーブ・ふた
+            qq = q[sel]
+            best = np.full(sel.sum(), 1e3, F)
+            ys = np.zeros(sel.sum(), F)
+            for c0 in self.cup_centers():   # いちばん近いカップの高さで塗り分け
+                dd = (qq[:, 0] - c0[0]) ** 2 + (qq[:, 1] - c0[1]) ** 2 + (qq[:, 2] - c0[2]) ** 2
+                ys = np.where(dd < best, qq[:, 1] - c0[1], ys)
+                best = np.minimum(best, dd)
+            c = np.tile(np.array((0.98, 0.97, 0.94), F), (sel.sum(), 1))
+            c[np.abs(ys + 0.005) < 0.03] = (0.62, 0.42, 0.26)
+            c[ys > 0.06] = (0.45, 0.3, 0.2)
+            col[sel] = c
+        sel = mat == GIFT
+        if sel.any():
+            _, v = self.gift_geo(q[sel])
+            red = "gift_red" in self.c.props
+            box_col, rib = ((0.85, 0.15, 0.15), (1.0, 0.8, 0.25)) if red else ((1.0, 0.72, 0.8), (0.9, 0.25, 0.32))
+            c = np.tile(np.array(box_col, F), (sel.sum(), 1))
+            c[(np.abs(v[:, 0]) < 0.018) | (np.abs(v[:, 2]) < 0.018) | (v[:, 1] > 0.09)] = rib
+            col[sel] = c
+        col[mat == MUFF] = (1.0, 0.97, 0.95)
+        hm = mat == MUFF
+        if hm.any():
+            h = self.head_local(q[hm])
+            hc = getattr(self, "HEAD_C", HEAD_C)
+            c = np.tile(np.array((1.0, 0.98, 0.96), F), (hm.sum(), 1))
+            c[h[:, 1] > hc[1] + 0.12] = (0.98, 0.62, 0.72)   # ピンクのバンド
+            col[hm] = c
 
     PHONE_AT = (0.0, 0.43, 0.25)   # おすわり・両手の間
     PHONE_TILT = 0.65               # 画面を顔のほうへ傾ける（ラジアン）
@@ -582,6 +692,7 @@ class Renren:
             col[isHt] = HEART_COL
             paint(isHt & (((hv[:, 0] + 0.07) ** 2 + (hv[:, 1] - 0.06) ** 2) < 0.03 ** 2) & (nl[:, 2] > 0.3), (1.0, 0.85, 0.92))
         self.paint_phone(q, mat, col)
+        self.paint_winter(q, mat, col)
         if self.c.expression == "smug":
             half_lid(col, h, mat == EYE, EYE_C, ORANGE, LINE)
         # 鼻のツヤ

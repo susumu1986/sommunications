@@ -2909,17 +2909,211 @@ TSUN_SHOTS = [
     ]),
 ]
 
+# ---------------------------------------------------------------- 四コマ「ふたりのクリスマスデート」（れんれんくん × あいあいちゃん）
+# ツリーの前で待ち合わせ → イルミネーションの中でココア → ぎゅっと手をつないで → ベンチでプレゼント交換
+
+def _xtree(x, z, s=1.0):
+    """飾りつきのクリスマスツリー（円すい3段・星・オーナメント・電球・プレゼント）"""
+    g = (0.16, 0.46, 0.26)
+    b = [((x, 0.2 * s, z), (0.09 * s, 0.2 * s, 0), (0.45, 0.3, 0.18), 0.01, False, "cyl"),
+         ((x, 0.62 * s, z), (0.62 * s, 0.42 * s, 0), g, 0.03, False, "cone"),
+         ((x, 1.02 * s, z), (0.48 * s, 0.36 * s, 0), g, 0.03, False, "cone"),
+         ((x, 1.4 * s, z), (0.33 * s, 0.3 * s, 0), g, 0.03, False, "cone"),
+         ((x, 1.76 * s, z), (0.09 * s, 0.09 * s, 0.05 * s), (1.0, 0.85, 0.3), 0.0, True, "ball")]
+    orn = [(0.0, 0.52, (0.92, 0.2, 0.2)), (0.32, 0.45, (1.0, 0.8, 0.3)), (-0.32, 0.5, (0.35, 0.55, 0.95)),
+           (0.18, 0.92, (0.35, 0.55, 0.95)), (-0.2, 0.9, (0.92, 0.2, 0.2)), (0.05, 1.3, (1.0, 0.8, 0.3)),
+           (-0.48, 0.32, (1.0, 0.8, 0.3)), (0.5, 0.3, (0.92, 0.2, 0.2))]
+    for ox, oy, col in orn:   # 手前の面にオーナメント（円すいの表面に乗せる）
+        y = oy * s
+        R = 0.62 if y < 0.75 * s else 0.48 if y < 1.2 * s else 0.33
+        base = 0.2 if R == 0.62 else 0.66 if R == 0.48 else 1.1
+        rr = R * s * (1 - (y - base * s) / ((2 * {0.62: 0.42, 0.48: 0.36, 0.33: 0.3}[R]) * s)) * 0.96
+        oz = math.sqrt(max(rr * rr - (ox * s) ** 2, 0.0))
+        b.append(((x + ox * s, y, z + oz), (0.065 * s, 0.065 * s, 0.065 * s), col, 0.0, True, "ball"))
+    for k in range(7):        # 電球（らせん）
+        a = -1.2 + k * 0.4
+        y = (0.35 + k * 0.17) * s
+        R = 0.62 if y < 0.75 * s else 0.48 if y < 1.2 * s else 0.33
+        base = 0.2 if R == 0.62 else 0.66 if R == 0.48 else 1.1
+        rr = R * s * (1 - (y - base * s) / ((2 * {0.62: 0.42, 0.48: 0.36, 0.33: 0.3}[R]) * s)) * 0.98
+        b.append(((x + rr * math.sin(a), y, z + rr * math.cos(a)), (0.038 * s,) * 3, (1.0, 0.95, 0.7), 0.0, True, "ball"))
+    b += _gift(x - 0.3 * s, 0.1, z + 0.45 * s, col=(0.92, 0.25, 0.25), s=0.8) [:3]
+    b += _gift(x + 0.32 * s, 0.1, z + 0.4 * s, col=(0.4, 0.7, 0.55), s=0.8)[:3]
+    return b
+
+
+def _house(x, z, w, h, col=(0.86, 0.72, 0.6)):
+    """奥の家：壁・屋根の雪・あかりのついた窓"""
+    b = [((x, h / 2, z), (w / 2, h / 2, 0.4), col, 0.02),
+         ((x, h + 0.04, z), (w / 2 + 0.06, 0.05, 0.45), (0.97, 0.98, 1.0), 0.04)]
+    for wx in (-0.25, 0.25):
+        b.append(((x + wx * w, h * 0.62, z + 0.41), (0.12, 0.15, 0.01), (1.0, 0.82, 0.45), 0.0, True))
+    return b
+
+
+def _string_lights(a, b, n=11, sag=0.25, col=(1.0, 0.9, 0.6)):
+    """たるんだ電球のひも（光る玉を並べる）"""
+    out = []
+    for k in range(n):
+        u = k / (n - 1)
+        p = [a[i] + (b[i] - a[i]) * u for i in range(3)]
+        p[1] -= sag * 4 * u * (1 - u)
+        out.append((tuple(p), (0.055, 0.055, 0.055), col, 0.0, True, "ball"))
+    return out
+
+
+def _stall(x, z, col):
+    """クリスマスマーケットの屋台（台・しま模様の屋根）"""
+    return [((x, 0.4, z), (0.5, 0.4, 0.3), (0.8, 0.58, 0.4), 0.02),
+            ((x, 1.15, z + 0.1), (0.58, 0.06, 0.42), col, 0.03),
+            ((x, 0.86, z + 0.31), (0.4, 0.1, 0.01), (1.0, 0.85, 0.5), 0.0, True)]
+
+
+def _xmas_look(boxes, **kw):
+    base = dict(sun_dir=(0.3, 0.6, 0.75), sun_col=(1.0, 0.9, 0.78), sky_top=(0.08, 0.12, 0.32),
+                sky_horizon=(0.45, 0.42, 0.6), fog_col=(0.42, 0.42, 0.6), fog_density=0.03, snow_amount=2500,
+                particle_kind="snow", ground_col=(0.93, 0.94, 1.0), ground_amp=0.2, trees=True,
+                tree_col=(0.07, 0.18, 0.13), snowy=True, outline=True, toon=0.65, wind=0.15, stars=0.6,
+                ambience="quiet", boxes=tuple(boxes))
+    base.update(kw)
+    return Look(**base)
+
+
+XMAS_TREE = _xmas_look(_xtree(0.0, -1.0, 1.25) + _house(-3.0, -4.6, 1.6, 1.5) + _house(3.1, -4.8, 1.6, 1.8, (0.8, 0.66, 0.62)))
+XMAS_MARKET = _xmas_look(_stall(-1.55, -1.2, (0.85, 0.2, 0.22)) + _stall(1.6, -1.3, (0.22, 0.55, 0.35))
+                         + _string_lights((-2.0, 1.6, -1.0), (2.0, 1.6, -1.0), 13, sag=0.2)
+                         + _string_lights((-2.0, 1.4, -2.4), (2.0, 1.4, -2.4), 11, sag=0.2, col=(1.0, 0.75, 0.5))
+                         + _house(-0.2, -4.0, 2.6, 1.7))
+XMAS_PINK = _room_look((1.0, 0.84, 0.88), [])
+XMAS_BENCH = _xmas_look([((0.0, 0.3, 0.0), (0.72, 0.03, 0.2), (0.6, 0.4, 0.25), 0.015),            # 座面
+                         ((0.0, 0.62, -0.19), (0.72, 0.13, 0.025), (0.6, 0.4, 0.25), 0.015),       # 背もたれ
+                         ((-0.62, 0.15, 0.0), (0.03, 0.15, 0.18), (0.25, 0.25, 0.28), 0.01),
+                         ((0.62, 0.15, 0.0), (0.03, 0.15, 0.18), (0.25, 0.25, 0.28), 0.01)]
+                        + _string_lights((-2.2, 1.35, -1.6), (0.6, 1.45, -2.0), 10, sag=0.15)
+                        + _xtree(2.0, -2.2, 0.85)[:5], snow_amount=1800)
+
+
+def _xr(**kw):
+    p = kw.pop("props", ())
+    return renren(pose="stand", props=("scarf_red",) + tuple(p), **kw)
+
+
+def _xa(**kw):
+    p = kw.pop("props", ())
+    return aiai(props=("scarf", "earmuffs") + tuple(p), **kw)
+
+
+def _x1_cam(u):
+    e = smooth(u)
+    return Camera(pos=(lerp(0.15, 0.0, e), 1.1, lerp(3.7, 3.4, e)), target=(0.0, 0.88, -0.4), fov=44)
+
+
+def _x1_char(u):
+    t = u * 191 / FPS
+    wave = 0.05 * math.sin(t * 9)
+    talk = t < 3.6
+    r = _xr(x=-0.62, z=0.25, yaw=0.3, expression="happy" if talk else "normal", mouth_open=0.6 if talk else 0.3,
+            blink=_blink(t, 3.2), tail_wag=0.6 * math.sin(t * 7),
+            hands=(None, (-0.6 + wave, 0.98, 0.12) if t < 4.5 else None))
+    a = _xa(x=0.62, z=0.25, yaw=-0.3, expression="normal" if t < 6.5 else "happy", eye_size=1.12, look_up=0.25,
+            blush=0.4, mouth_open=0.4, blink=_blink(t, 2.9, 0.7), head_tilt=0.08 * math.sin(t * 1.3),
+            hands=((0.09, 0.52, 0.28), (-0.09, 0.52, 0.28)))
+    return [r, a]
+
+
+def _x2_cam(u):
+    e = smooth(u)
+    return Camera(pos=(lerp(-0.1, 0.05, e), 1.0, lerp(3.0, 2.75, e)), target=(0.0, 0.72, -0.2), fov=42)
+
+
+def _x2_char(u):
+    t = u * 191 / FPS
+    give = key(t, [(0, 0.0), (1.0, 1.0)])
+    r = _xr(x=-0.42, z=0.15, yaw=0.35, props=("cocoa",), expression="normal" if t < 0.5 else "happy",
+            mouth_open=0.5, blink=_blink(t, 3.0), tail_wag=0.5 * math.sin(t * 6),
+            hands=((lerp(0.22, 0.34, give), lerp(0.4, 0.5, give), lerp(0.25, 0.38, give)), (-0.2, 0.38, 0.28)))
+    happy = t > 3.6
+    a = _xa(x=0.46, z=0.15, yaw=-0.35, expression="happy" if happy else "normal", eye_size=1.08,
+            blush=lerp(0.4, 0.7, smooth(min(max((t - 3.6) / 1.0, 0), 1))), mouth_open=0.5,
+            blink=_blink(t, 2.8, 0.5), head_tilt=0.1 * math.sin(t * 1.4),
+            hands=((0.13, 0.62, 0.2), (-0.13, 0.62, 0.2)) if happy else ((0.09, 0.5, 0.3), (-0.09, 0.5, 0.3)))
+    return [r, a]
+
+
+def _x3_cam(u):
+    e = smooth(u)
+    return Camera(pos=(lerp(0.0, 0.05, e), 0.95, lerp(2.6, 2.35, e)), target=(0.0, 0.66, 0.0), fov=40)
+
+
+def _x3_char(u):
+    t = u * 191 / FPS
+    held = t > 3.6
+    r = _xr(x=-0.36, z=0.0, yaw=0.25, blush=0.85, mouth_open=0.3, expression="normal" if not held else "happy",
+            head_turn=-0.25 if not held else 0.0, blink=_blink(t, 3.4), tail_wag=0.3 + 0.7 * held * math.sin(t * 7))
+    a = _xa(x=0.36, z=0.0, yaw=-0.25, blush=0.6 if not held else 0.9, mouth_open=0.5,
+            expression="normal" if t < 4.6 else "happy", eye_size=1.15 if 3.6 < t < 4.6 else 1.0,
+            blink=_blink(t, 2.8, 0.4), head_tilt=0.12 * held, hands=(None, (-0.09, 0.55, 0.28)))
+    if held:
+        return hold_hands(r, a, y=0.4)
+    r.hands = ((0.3, 0.38, 0.3), None)      # 手をそっと差し出す
+    return [r, a]
+
+
+def _x4_cam(u):
+    e = smooth(u)
+    return Camera(pos=(lerp(0.15, 0.0, e), 1.0, lerp(3.0, 2.65, e)), target=(0.0, 0.66, 0.0), fov=40)
+
+
+def _x4_char(u):
+    t = u * 239 / FPS
+    r = renren(x=-0.36, z=0.02, yaw=0.12, pose="sit", bob=0.31, props=("scarf_red", "gift"), arm_raise=1.0,
+               expression="happy", blush=0.6, mouth_open=0.5, tail_wag=0.6 * math.sin(t * 6),
+               hands=((0.06, 0.42, 0.3), (-0.12, 0.42, 0.3)))
+    a = _xa(x=0.36, z=0.02, yaw=-0.12, pose="sit", bob=0.31, props=("gift_red",), arm_raise=1.0,
+            expression="happy", blush=0.7, mouth_open=0.5, head_tilt=0.14 + 0.04 * math.sin(t * 1.2),
+            hands=((0.1, 0.42, 0.28), (-0.06, 0.42, 0.28)))
+    return [r, a]
+
+
+XMAS_SHOTS = [
+    Shot("1_meet", 192, _x1_cam, _x1_char, XMAS_TREE, music="snow", sfx=[(0.3, "twinkle", 0.5)], lines=[
+        Line(None, "待ち合わせ@r", 0.0, 8.0, style="caption"),
+        Line("renren", "あいあい、お待たせ！ ツリー すごく 綺麗だね！", 0.3, 3.6),
+        Line("aiai", "れんれんくん！ わぁ、キラキラ してる……！", 3.9, 7.8),
+        Line("aiai", "", 3.9, 8.0, style="sparkle"),
+    ]),
+    Shot("2_cocoa", 192, _x2_cam, _x2_char, XMAS_MARKET, music="romance", lines=[
+        Line(None, "イルミネーションの 中を 歩いて@r", 0.0, 3.5, style="caption"),
+        Line("renren", "はい、あったかい ココアだよ！", 0.3, 3.4),
+        Line("aiai", "わぁ、ありがとう！ 体 ぽかぽかに なるね♪", 3.6, 7.8),
+        Line("aiai", "", 3.6, 8.0, style="glow"), Line("aiai", "", 0.5, 8.0, style="breath"),
+    ]),
+    Shot("3_hands", 192, _x3_cam, _x3_char, XMAS_PINK, lines=[
+        Line(None, "ぎゅっと 手をつないで@r", 0.0, 8.0, style="caption"),
+        Line(None, "pink", 0.0, 8.0, style="warm"),
+        Line("renren", "……手、つなごう？ あったまるよ", 0.3, 3.4),
+        Line("aiai", "えっ……（ぎゅっ） うん、あったかいね……！", 3.7, 7.8),
+        Line("renren", "", 4.2, 8.0, style="hearts"), Line("aiai", "", 4.6, 8.0, style="hearts"),
+    ]),
+    Shot("4_gift", 240, _x4_cam, _x4_char, XMAS_BENCH, music="snow", sfx=[(0.2, "sparkle", 0.6)], lines=[
+        Line("renren", "あいあい、メリークリスマス！ いつも ありがとう", 0.3, 3.6),
+        Line("aiai", "メリークリスマス！ これからも ずっと 一緒だよ♪", 3.8, 7.0),
+        Line("renren", "", 4.0, 10.0, style="hearts"), Line("aiai", "", 4.2, 10.0, style="hearts"),
+        Line("narrator", "世界で いちばん 幸せな クリスマス。", 7.0, 10.0, style="subtitle"),
+    ]),
+]
+
 SCENES = {"snow": SNOW_SHOTS, "renren": RENREN_SHOTS, "renren_sheet": RENREN_SHEET,
           "aiai_sheet": AIAI_SHEET, "lala_sheet": LALA_SHEET,
           "kokoron_sheet": KOKORON_SHEET, "cast_sheet": CAST_SHEET,
           "bento": BENTO_SHOTS, "date": DATE_SHOTS, "seasons": SEASON_SHOTS, "warm": WARM_SHOTS,
           "bye": BYE_SHOTS, "push": PUSH_SHOTS,
-          "reply": REPLY_SHOTS, "sing": SING_SHOTS, "love": LOVE_SHOTS, "peek": PEEK_SHOTS, "night": NIGHT_SHOTS, "hinata": HINATA_SHOTS, "cake": CAKE_SHOTS, "fuwa": FUWA_SHOTS, "yuki": YUKI_SHOTS, "puru": PURU_SHOTS, "chika": CHIKA_SHOTS, "kotatsu": KOTA_SHOTS, "toki": TOKI_SHOTS, "tsun": TSUN_SHOTS}
+          "reply": REPLY_SHOTS, "sing": SING_SHOTS, "love": LOVE_SHOTS, "peek": PEEK_SHOTS, "night": NIGHT_SHOTS, "hinata": HINATA_SHOTS, "cake": CAKE_SHOTS, "fuwa": FUWA_SHOTS, "yuki": YUKI_SHOTS, "puru": PURU_SHOTS, "chika": CHIKA_SHOTS, "kotatsu": KOTA_SHOTS, "toki": TOKI_SHOTS, "tsun": TSUN_SHOTS, "xmas": XMAS_SHOTS}
 
 
 # 作品ごとのBGM（曲調, シード）。曲調の一覧は `python music.py`
 SCENE_MUSIC = {"snow": ("snow", 1), "renren": ("sunny", 1), "bento": ("kitchen", 1),
-               "date": ("romance", 1), "seasons": ("sunny", 1), "warm": ("snow", 2), "bye": ("romance", 2), "push": ("mischief", 2), "reply": ("lullaby", 1), "sing": ("snow", 3), "love": ("romance", 3), "peek": ("kitchen", 3), "night": ("lullaby", 2), "hinata": ("healing", 3), "cake": ("kitchen", 4), "fuwa": ("healing", 4), "yuki": ("sunny", 4), "puru": ("healing", 5), "chika": ("romance", 5), "kotatsu": ("healing", 6), "toki": ("healing", 7), "tsun": ("mischief", 6)}
+               "date": ("romance", 1), "seasons": ("sunny", 1), "warm": ("snow", 2), "bye": ("romance", 2), "push": ("mischief", 2), "reply": ("lullaby", 1), "sing": ("snow", 3), "love": ("romance", 3), "peek": ("kitchen", 3), "night": ("lullaby", 2), "hinata": ("healing", 3), "cake": ("kitchen", 4), "fuwa": ("healing", 4), "yuki": ("sunny", 4), "puru": ("healing", 5), "chika": ("romance", 5), "kotatsu": ("healing", 6), "toki": ("healing", 7), "tsun": ("mischief", 6), "xmas": ("snow", 8)}
 CURRENT = "snow"
 
 
