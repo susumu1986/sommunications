@@ -84,7 +84,20 @@ def shock(v=1.0):
     return x * np.exp(-t * 18) * v * 0.25
 
 
-SFX = dict(pop=pop, poyon=poyon, twinkle=twinkle, boing=boing, whoosh=whoosh, sparkle=sparkle, shock=shock)
+def heartbeat(v=1.0):
+    """ドクン…ドクン…（低いふたつ打ちを3回）"""
+    out = np.zeros(int(3.0 * SR))
+    for k in range(3):
+        for dt, a in ((0.0, 1.0), (0.22, 0.7)):
+            n = int(0.18 * SR)
+            t = _t(n)
+            th = np.sin(2 * np.pi * np.cumsum(70 * np.exp(-t * 8) + 40) / SR) * np.exp(-t * 22) * np.minimum(t / 0.005, 1)
+            i = int((k * 0.95 + dt) * SR)
+            out[i:i + n] += th * a
+    return out * v * 0.9
+
+
+SFX = dict(heartbeat=heartbeat, pop=pop, poyon=poyon, twinkle=twinkle, boing=boing, whoosh=whoosh, sparkle=sparkle, shock=shock)
 AUTO = {"bubble": ("pop", 0.6), "both": ("pop", 0.6), "think": ("poyon", 0.7), "hearts": ("twinkle", 0.9)}
 
 
