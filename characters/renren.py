@@ -45,17 +45,17 @@ PAD = np.array((0.78, 0.47, 0.40), F)      # 肉球
 WHITE = np.array((1.0, 1.0, 1.0), F)
 
 # ---- 形のパラメータ（ローカル座標）
-HEAD_C, HEAD_R = (0.0, 0.66, 0.0), (0.355, 0.32, 0.32)
+HEAD_C, HEAD_R = (0.0, 0.66, 0.0), (0.37, 0.315, 0.32)
 CHEEK_C, CHEEK_R = (0.15, 0.585, 0.07), (0.19, 0.16, 0.19)
 MUZZLE_C, MUZZLE_R = (0.0, 0.585, 0.22), (0.13, 0.09, 0.10)
-EAR_A, EAR_B, EAR_RA, EAR_RB = (0.19, 0.86, -0.02), (0.255, 1.03, 0.0), 0.115, 0.045
+EAR_A, EAR_B, EAR_RA, EAR_RB = (0.19, 0.86, -0.02), (0.27, 1.07, 0.0), 0.13, 0.05
 EYE_C, EYE_R = (0.135, 0.67, 0.27), (0.062, 0.072, 0.035)
 NOSE_C, NOSE_R = (0.0, 0.632, 0.312), (0.046, 0.031, 0.03)
 BROW_C = (0.105, 0.79)
 BLUSH_C = (0.215, 0.585)
 TAIL_R, TAIL_r = 0.08, 0.092  # ふさふさの巻きしっぽ（大きめ）
 HEAD_PIVOT = (0.0, 0.48, 0.0)
-FOOT_R = {"sit": (0.085, 0.06, 0.07), "stand": (0.078, 0.05, 0.1)}
+FOOT_R = {"sit": (0.095, 0.068, 0.075), "stand": (0.078, 0.05, 0.1)}
 
 
 def _lerp3(a, b, t):
@@ -91,7 +91,7 @@ def layout(c):
     w = c.tail_wag
     if c.pose == "stand":
         L["head_off"] = 0.15
-        L["body"] = ((0.0, 0.37, 0.0), (0.25, 0.26, 0.22))
+        L["body"] = ((0.0, 0.37, 0.0), (0.29, 0.27, 0.25))
         for s in (1, -1):
             ph = c.walk_phase + (0 if s > 0 else math.pi)
             step = 0.075 * math.sin(ph)
@@ -108,10 +108,10 @@ def layout(c):
         L["tail"] = (0.10 + 0.05 * w, 0.33 + 0.02 * abs(w), -0.2)
     else:
         L["head_off"] = 0.0
-        L["body"] = ((0.0, 0.27, -0.02), (0.29, 0.28, 0.26))
+        L["body"] = ((0.0, 0.28, -0.02), (0.36, 0.3, 0.3))
         for s in (1, -1):
-            L["legs"].append(("thigh", (s * 0.19, 0.13, 0.02), (0.13, 0.12, 0.16)))
-            L["feet"].append(((s * 0.20, 0.055, 0.17), FOOT_R["sit"]))
+            L["legs"].append(("thigh", (s * 0.21, 0.13, 0.04), (0.14, 0.12, 0.17)))
+            L["feet"].append(((s * 0.22, 0.06, 0.2), FOOT_R["sit"]))
             down = (s * 0.10, 0.10, 0.20)
             up = (s * 0.11, 0.45, 0.27)
             L["arms"].append(((s * 0.12, 0.36, 0.13), _lerp3(down, up, c.arm_raise), 0.075, 0.07))
@@ -179,7 +179,7 @@ class Renren:
 
     mats = MATS
     outline_mats = MATS
-    HEAD_SCALE = 1.2
+    HEAD_SCALE = 1.3
     EAR_A_R, EAR_B_R = EAR_A, EAR_B   # 耳（ear_droop で耳先を動かす）
 
     def __init__(self, c, ground_height):
@@ -674,7 +674,7 @@ class Renren:
         _, eh = round_cone(mirror(h), EAR_A, self.ear_b, EAR_RA, EAR_RB, zscale=2.2)
         axis_x = EAR_A[0] + (self.ear_b[0] - EAR_A[0]) * eh
         rad = EAR_RA + (EAR_RB - EAR_RA) * eh
-        inner = (np.abs(ax - axis_x) < 0.55 * rad) & (eh > 0.12)
+        inner = (np.abs(ax - axis_x) < 0.45 * rad) & (eh > 0.15)
         paint(isE & inner & (nl[:, 2] > 0.25), CREAM)
 
         isB = mat == BODY
@@ -713,7 +713,7 @@ class Renren:
             sel = isEye & (np.sign(h[:, 0]) == side)
             dx, dy = (h[:, 0] - ex) / self.eye_size, (h[:, 1] - ey) / self.eye_size
             paint(sel, EYE_DARK)
-            paint(sel, EYE_LIGHT, 0.6 * _ss(0.0, -0.06, dy))
+            paint(sel, EYE_LIGHT, 0.2 * _ss(0.0, -0.06, dy))
             hl = ((dx + 0.02) ** 2 + (dy - 0.025) ** 2) < 0.022 ** 2
             hl2 = ((dx - 0.024) ** 2 + (dy + 0.027) ** 2) < 0.0095 ** 2
             spark = ((dx - 0.028) ** 2 + (dy - 0.012) ** 2) < 0.006 ** 2

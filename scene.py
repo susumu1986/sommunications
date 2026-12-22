@@ -233,7 +233,7 @@ STUDIO = Look(sun_dir=(0.4, 0.8, 0.7), sun_col=(1.0, 0.97, 0.92),
               sky_top=(0.99, 0.95, 0.9), sky_horizon=(1.0, 0.97, 0.93),
               fog_col=(1.0, 0.97, 0.93), fog_density=0.01, snow_amount=0,
               ground_col=(1.0, 0.95, 0.9), ground_amp=0.0, trees=False,
-              outline=True, toon=0.6)
+              outline=True, toon=1.0)
 
 
 def biped_walk(t, speed=0.55, hz=1.6):

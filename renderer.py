@@ -466,19 +466,19 @@ def draw_outline(col, t, hit, hi, mat, cmats, w, h):
     ischar = np.isin(mbuf, cmats)
     # 毛のパーツ同士（頭と耳など）はつながっているので同じグループ扱い
     grp = np.where(ischar, mbuf, 0)
-    grp = np.where((grp >= 20) & (grp <= 26), 20, grp)
+    # 4コマの絵のように、頭・耳・体・腕・脚・足・しっぽの境目にも線を引く
     edge = np.zeros((h, w), bool)
-    thick = max(1, round(h / 140))   # 4コマのイラストに合わせて太めの輪郭線
+    thick = max(2, round(h / 105))   # 4コマのイラストに合わせて太めの輪郭線
     for dy, dx in [(0, k) for k in range(1, thick + 1)] + [(k, 0) for k in range(1, thick + 1)]:
         a_g, b_g = grp[: h - dy, : w - dx], grp[dy:, dx:]
         a_t, b_t = tb[: h - dy, : w - dx], tb[dy:, dx:]
         a_c, b_c = ischar[: h - dy, : w - dx], ischar[dy:, dx:]
-        jump = np.abs(a_t - b_t) / np.minimum(a_t, b_t) > 0.06
+        jump = np.abs(a_t - b_t) / np.minimum(a_t, b_t) > 0.035
         e = (a_c | b_c) & ((a_g != b_g) | jump)
         edge[: h - dy, : w - dx] |= e & (a_t <= b_t)
         edge[dy:, dx:] |= e & (b_t < a_t)
     out = col.reshape(h, w, 3)
-    out[edge] = out[edge] * 0.08 + np.array((0.36, 0.2, 0.11), F) * 0.92
+    out[edge] = np.array((0.3, 0.16, 0.08), F)
     return out.reshape(-1, 3)
 
 
@@ -618,11 +618,13 @@ def render_frame(shot, u, time_s, w, h, max_steps=110):
                  + skyl[:, None] * np.array(look.sky_top, F) * 0.9
                  + bounce[:, None] * np.array([0.9, 0.92, 1.0], F))
         if look.toon > 0:
-            # イラスト風：キャラの陰影を平らに寄せる
-            lum = light.mean(-1, keepdims=True)
-            soft = 0.78 + 0.32 * np.clip(lum, 0, 1.2) / 1.2
-            flat = np.array(look.sun_col, F) * 0.35 + 0.65
-            tl = (soft * flat)
+            # イラスト風（4コマの塗り）：キャラはベタ塗り＋やわらかい影1段
+            facing = np.clip(-(rd[hi] * n).sum(-1), 0, 1)   # 正面を向いた面は明るく（イラストの塗り方）
+            lit = np.clip((np.maximum(dif, 0.0) * 0.6 + facing * 0.7 - 0.28) / 0.2, 0, 1)
+            lit = lit * lit * (3 - 2 * lit)
+            flat = np.array(look.sun_col, F) * 0.25 + 0.8
+            shade = np.array((0.9, 0.83, 0.85), F)      # 影は少し赤みのある色に
+            tl = flat * (shade + (1.0 - shade) * lit[:, None]) * (0.94 + 0.06 * ao[:, None])
             light = np.where(is_char[:, None], light * (1 - look.toon) + tl * look.toon, light)
         if look.tree_kind in nature.NATURE_KINDS:
             # 葉は光を少し透かす（影になっても色がくすまない）
@@ -647,7 +649,7 @@ def render_frame(shot, u, time_s, w, h, max_steps=110):
         gloss = np.where(is_char & (mat != EYE) & (mat != BODY), 0.0, gloss)
         c += (spec * gloss * shadow)[:, None]
         # 体のふち（リムライト）
-        rim = np.clip(1 + (rd[hi] * n).sum(-1), 0, 1) ** 3 * ((mat == BODY) * 0.25 + is_char * 0.1)
+        rim = np.clip(1 + (rd[hi] * n).sum(-1), 0, 1) ** 3 * ((mat == BODY) * 0.25 + is_char * 0.1 * (1 - look.toon))
         c += rim[:, None]
         col[hi] = c
 
@@ -673,6 +675,19 @@ def render_frame(shot, u, time_s, w, h, max_steps=110):
     yy, xx = np.mgrid[0:h, 0:w]
     vig = 1 - 0.28 * (((xx / w - 0.5) ** 2 + (yy / h - 0.5) ** 2) * 2.2)
     img *= vig[..., None].astype(F)
+    if look.outline:   # 4コマの紙の質感：やわらかいムラと細かい紙目、暖かい色味
+        g = np.random.default_rng(11)
+        lo = g.random((h // 24 + 2, w // 24 + 2)).astype(F)
+        lo = np.kron(lo, np.ones((24, 24), F))[:h, :w]
+        k = np.ones(25, F) / 25
+        lo = np.apply_along_axis(lambda r: np.convolve(r, k, "same"), 1, lo)
+        lo = np.apply_along_axis(lambda r: np.convolve(r, k, "same"), 0, lo)
+        fine = g.random((h, w)).astype(F)
+        paper = 0.975 + 0.035 * (lo - 0.5) + 0.025 * (fine - 0.5)
+        img = img * paper[..., None]
+        img = img * np.array((1.02, 1.0, 0.95), F) + np.array((0.015, 0.01, 0.0), F)
+        gray = img.mean(-1, keepdims=True)
+        img = gray + (img - gray) * 1.18   # 色を少しあざやかに（色鉛筆・水彩の明るい発色）
     rng = np.random.default_rng(int(time_s * 1000))
     img += (rng.random((h, w, 1), dtype=F) - 0.5) * 0.02
     return (np.clip(img, 0, 1) * 255 + 0.5).astype(np.uint8)
