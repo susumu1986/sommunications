@@ -22,7 +22,8 @@ SNACK_COL = np.array((0.22, 0.45, 0.88), F)
 SNACK_YEL = np.array((1.0, 0.8, 0.25), F)
 SNACK_ORG = np.array((0.98, 0.5, 0.18), F)
 BAGS = np.array((0.5, 0.36, 0.55), F)   # 寝不足のくま
-SCARF_R, CUP, GIFT, MUFF = 44, 45, 46, 47   # 冬の小物：赤いチェックのマフラー("scarf_red")・ココアのカップ("cocoa")・プレゼント("gift"/"gift_red")・耳あて("earmuffs")
+SCARF_R, CUP, GIFT, MUFF = 44, 45, 46, 47
+CARD = 48   # クリスマスカード（props "card"）   # 冬の小物：赤いチェックのマフラー("scarf_red")・ココアのカップ("cocoa")・プレゼント("gift"/"gift_red")・耳あて("earmuffs")
 PHONE = 36  # スマホ（props=("phone",)。おすわりで arm_raise≈1 のとき両手で持つ）
 PHONE_CASE = np.array((0.96, 0.62, 0.72), F)
 PHONE_SCREEN = np.array((0.80, 0.93, 1.0), F)
@@ -201,7 +202,7 @@ class Renren:
             self.mats = self.outline_mats = tuple(self.mats) + (CAP, CAP_POM)
         if "snack" in c.props:
             self.mats = self.outline_mats = tuple(self.mats) + (SNACK,)
-        for pr, m in (("scarf_red", SCARF_R), ("cocoa", CUP), ("gift", GIFT), ("gift_red", GIFT), ("earmuffs", MUFF)):
+        for pr, m in (("scarf_red", SCARF_R), ("scarf_cream", SCARF_R), ("card", CARD), ("cocoa", CUP), ("gift", GIFT), ("gift_red", GIFT), ("earmuffs", MUFF)):
             if pr in c.props and m not in self.mats:
                 self.mats = self.outline_mats = tuple(self.mats) + (m,)
         self.L = layout(c)
@@ -404,6 +405,20 @@ class Renren:
         bow = ellipsoid(vm, (0.04, 0.115, 0.0), (0.045, 0.03, 0.022))
         return np.minimum(box, bow), v
 
+    def card_geo(self, q):
+        """両手で胸の前に持つカード（少し上を向けて傾ける）"""
+        c = np.array(self.heart_at(), F) + np.array((0.0, 0.02, -0.01), F)
+        v = q - c
+        a = -0.35
+        y = v[:, 1] * math.cos(a) - v[:, 2] * math.sin(a)
+        z = v[:, 1] * math.sin(a) + v[:, 2] * math.cos(a)
+        v = np.stack([v[:, 0], y, z], 1)
+        b = (0.075, 0.1, 0.006)
+        qx, qy, qz = np.abs(v[:, 0]) - b[0], np.abs(v[:, 1]) - b[1], np.abs(v[:, 2]) - b[2]
+        d = np.sqrt(np.maximum(qx, 0) ** 2 + np.maximum(qy, 0) ** 2 + np.maximum(qz, 0) ** 2) + \
+            np.minimum(np.maximum(qx, np.maximum(qy, qz)), 0) - 0.002
+        return d, v
+
     def muff_geo(self, h):
         hc = getattr(self, "HEAD_C", HEAD_C)
         hr = getattr(self, "HEAD_R", HEAD_R)
@@ -418,8 +433,10 @@ class Renren:
     def winter(self, q):
         pr = self.c.props
         out = []
-        if "scarf_red" in pr:
+        if "scarf_red" in pr or "scarf_cream" in pr:
             out.append((self.scarf_geo(q)[0], SCARF_R))
+        if "card" in pr:
+            out.append((self.card_geo(q)[0], CARD))
         if "cocoa" in pr:
             out.append((self.cups(q), CUP))
         if "gift" in pr or "gift_red" in pr:
@@ -429,7 +446,27 @@ class Renren:
         return out
 
     def paint_winter(self, q, mat, col):
-        sel = mat == SCARF_R
+        sel = mat == CARD
+        if sel.any():   # カード：白地に赤い縁どり・緑のツリー
+            _, v = self.card_geo(q[sel])
+            c = np.tile(np.array((0.99, 0.97, 0.92), F), (sel.sum(), 1))
+            edge = (np.abs(v[:, 0]) > 0.06) | (np.abs(v[:, 1]) > 0.085)
+            c[edge] = (0.85, 0.2, 0.2)
+            tree = (np.abs(v[:, 0]) < (0.035 - (v[:, 1] + 0.03) * 0.45)) & (v[:, 1] > -0.03) & (v[:, 1] < 0.05)
+            c[tree & ~edge] = (0.2, 0.55, 0.3)
+            c[(np.abs(v[:, 0]) < 0.04) & (np.abs(v[:, 1] + 0.055) < 0.006)] = (0.85, 0.2, 0.2)
+            col[sel] = c
+        sel = (mat == SCARF_R) & ("scarf_cream" in self.c.props)
+        if sel.any():   # クリーム色の無地マフラー（ふち編み）
+            _, v = self.scarf_geo(q[sel])
+            c = np.tile(np.array((0.95, 0.9, 0.8), F), (sel.sum(), 1))
+            c[np.sin(v[:, 1] * 60) > 0.85] = (0.88, 0.82, 0.72)
+            col[sel] = c
+            return self._paint_rest(q, mat, col)
+        return self._paint_rest(q, mat, col)
+
+    def _paint_rest(self, q, mat, col):
+        sel = (mat == SCARF_R) & ("scarf_red" in self.c.props)
         if sel.any():   # 赤いタータンチェック
             _, v = self.scarf_geo(q[sel])
             ang = np.arctan2(v[:, 0], v[:, 2])

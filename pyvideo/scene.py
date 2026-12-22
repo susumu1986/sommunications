@@ -3103,17 +3103,176 @@ XMAS_SHOTS = [
     ]),
 ]
 
+# ---------------------------------------------------------------- 四コマ「聖夜の勇気（れんれんくんの作戦）」
+# 夕方の学校の廊下。カードを握って緊張 → あいあいが来てビクッ → 単語を連発して誘う → 「喜んで！」で腰が抜ける
+
+HALL_WALL = (0.96, 0.87, 0.74)
+
+
+def _hall(sky=((0.97, 0.48, 0.38), (1.0, 0.7, 0.38)), board=True):
+    """廊下の奥の壁：夕焼けの窓・窓わく・柱・掲示板"""
+    z = -1.13
+    top, low = sky
+    b = []
+    for x0 in (-1.9, -0.55, 0.8, 2.15):
+        b += [((x0, 1.42, z), (0.55, 0.32, 0.02), top, 0.0, True),
+              ((x0, 0.9, z), (0.55, 0.22, 0.02), low, 0.0, True),
+              ((x0, 1.12, z + 0.03), (0.56, 0.018, 0.02), (0.9, 0.86, 0.8), 0.004),   # 横のさん
+              ((x0, 1.12, z + 0.03), (0.018, 0.56, 0.02), (0.9, 0.86, 0.8), 0.004),   # たてのさん
+              ((x0, 0.64, z + 0.05), (0.6, 0.03, 0.06), (0.9, 0.85, 0.78), 0.006)]    # 窓のふち
+    for x0 in (-1.22, 0.12, 1.47):   # 窓の間の柱
+        b.append(((x0, 1.4, z + 0.12), (0.1, 1.4, 0.1), (0.93, 0.84, 0.72), 0.01))
+    b.append(((0.0, 2.15, z + 0.1), (4.0, 0.25, 0.08), (0.94, 0.86, 0.75), 0.0))       # 窓の上の壁
+    b.append(((0.0, 0.02, 0.0), (4.0, 0.02, 2.0), (0.82, 0.7, 0.56), 0.0))             # 廊下の床
+    if board:
+        b += [((-2.6, 1.25, z + 0.06), (0.4, 0.3, 0.02), (0.35, 0.5, 0.38), 0.01),
+              ((-2.65, 1.3, z + 0.085), (0.12, 0.09, 0.005), (0.97, 0.95, 0.9), 0.0)]
+    return tuple(b)
+
+
+def _hall_look(**kw):
+    lk = _room_look(HALL_WALL, _hall(**kw))
+    lk.sun_dir = (-0.6, 0.45, 0.65)
+    lk.sun_col = (1.25, 1.05, 0.85)
+    return lk
+
+
+HALL = _hall_look()
+HALL_NIGHT = _hall_look(sky=((0.45, 0.4, 0.72), (0.92, 0.58, 0.55)))
+
+
+def _sr(**kw):
+    p = kw.pop("props", ())
+    return renren(pose=kw.pop("pose", "stand"), props=("scarf_cream",) + tuple(p), **kw)
+
+
+def _sa(**kw):
+    p = kw.pop("props", ())
+    return aiai(props=("scarf",) + tuple(p), **kw)
+
+
+CARD_HANDS = ((0.08, 0.55, 0.3), (-0.08, 0.55, 0.3))
+
+
+def _s1_cam(u):
+    e = smooth(u)
+    return Camera(pos=(lerp(0.25, 0.1, e), 1.05, lerp(2.4, 2.1, e)), target=(-0.1, 0.72, -0.2), fov=40)
+
+
+def _s1_char(u):
+    t = u * 191 / FPS
+    beat = abs(math.sin(t * 4.2)) ** 8   # ドクン
+    r = _sr(x=-0.1, z=0.1, yaw=0.15, props=("card",), expression="normal", blink=0.28 if t < 6.0 else 1.0,
+            blush=0.75, mouth_open=0.05, ear_droop=0.15, head_tilt=-0.05, hands=CARD_HANDS, tail_wag=0.0)
+    r.squash = 1 + 0.025 * beat
+    return [r]
+
+
+def _s2_cam(u):
+    e = smooth(u)
+    return Camera(pos=(lerp(0.3, 0.45, e), 1.05, lerp(3.5, 3.3, e)), target=(0.3, 0.72, -0.2), fov=42)
+
+
+def _s2_char(u):
+    t = u * 191 / FPS
+    jump = key(t, [(0.15, 0.0), (0.35, 1.0), (0.9, 0.3)])
+    r = _sr(x=-0.55, z=0.2, yaw=key(t, [(0, 0.1), (0.5, 0.55)]), props=("card",), eye_size=lerp(1.0, 1.3, min(jump * 2, 1)),
+            blush=0.8, mouth_open=lerp(0.1, 1.0, min(jump * 2, 1)), ear_droop=0.0,
+            hands=((0.1, lerp(0.55, 0.7, jump), 0.3), (-0.1, lerp(0.55, 0.7, jump), 0.3)), tail_wag=0.0)
+    r.bob = 0.06 * jump
+    if t < 2.6:   # 右からとことこ歩いてくる
+        st = biped_walk(t)
+        ax = lerp(2.0, 0.95, smooth(t / 2.6))
+    else:
+        st = dict(pose="stand", head_tilt=0.12)
+        ax = 0.95
+    st.pop("pose", None)
+    a = _sa(x=ax, z=0.1, yaw=-0.75, expression="happy", mouth_open=0.5, blush=0.4, blink=_blink(t, 3.0),
+            hands=((0.28, 0.42, 0.1), (-0.28, 0.42, 0.1)) if t < 2.6 else ((0.25, 0.62, 0.15), (-0.12, 0.4, 0.2)), **st)
+    return [r, a]
+
+
+def _s3_cam(u):
+    e = smooth(u)
+    return Camera(pos=(lerp(0.0, 0.0, e), 1.05, lerp(3.3, 2.9, e)), target=(0.0, 0.7, -0.2), fov=42)
+
+
+def _s3_char(u):
+    t = u * 239 / FPS
+    rush = t < 5.6
+    shake = 0.02 * math.sin(t * 40)
+    r = _sr(x=0.5 + shake, z=0.15, yaw=-0.55, eye_size=1.25 if rush else 1.1, blush=0.9,
+            mouth_open=0.6 + 0.4 * abs(math.sin(t * 11)), ear_droop=0.0, head_tilt=0.05 * math.sin(t * 13),
+            hands=((0.2, 0.45, 0.2), (-0.2, 0.45, 0.2)) if rush else ((0.12, 0.6, 0.35), (-0.12, 0.6, 0.35)),
+            tail_wag=0.0)
+    r.squash = 1.02
+    a = _sa(x=-0.55, z=0.15, yaw=0.55, expression="normal", eye_size=1.15 + 0.1 * (not rush), blush=0.35,
+            mouth_open=0.45, blink=_blink(t, 3.4), head_tilt=0.1 if rush else 0.18,
+            hands=((0.06, 0.72, 0.3), (-0.12, 0.42, 0.2)))   # 口もとに手
+    return [r, a]
+
+
+def _s4_cam(u):
+    e = smooth(u)
+    return Camera(pos=(lerp(0.2, 0.3, e), 1.0, lerp(2.7, 2.45, e)), target=(-0.15, 0.68, -0.3), fov=44)
+
+
+def _s4_char(u):
+    t = u * 287 / FPS
+    a = _sa(x=0.45, z=0.6, yaw=-0.25, expression="happy" if t > 2.0 else "normal", blush=0.6, mouth_open=0.5,
+            blink=_blink(t, 3.0), head_tilt=0.12 * math.sin(t * 1.2),
+            hands=((0.08, 0.68, 0.28), (-0.15, 0.4, 0.2)))
+    melt = key(t, [(5.5, 0.0), (6.5, 1.0)])
+    r = _sr(pose="sit", x=-0.75, z=-0.45, yaw=0.35, expression="happy", blush=0.9, mouth_open=0.55,
+            ear_droop=0.3, lean=lerp(0.0, -0.25, melt), head_tilt=0.15, tail_wag=0.8 * math.sin(t * 6),
+            hands=((0.35, 0.18, 0.15), (-0.35, 0.18, 0.15)))
+    return [a, r]
+
+
+SEIYA_SHOTS = [
+    Shot("1_dokun", 192, _s1_cam, _s1_char, HALL, music="flustered", sfx=[(0.3, "heartbeat", 0.6)], lines=[
+        Line(None, "緊張のピーク", 0.0, 8.0, style="caption"),
+        Line(None, "ドクン…@0.13,0.42", 0.2, 8.0, style="onoma"), Line(None, "ドクン…@0.16,0.7", 1.2, 8.0, style="onoma"),
+        Line("renren", "", 0.0, 8.0, style="sweat"), Line("renren", "", 0.3, 8.0, style="breath"),
+        Line("renren", "（よし、言うぞ……！ 『今度の クリスマス、一緒に 過ごしませんか』 ……シンプルに、男らしく……！）", 0.4, 7.6, style="think"),
+    ]),
+    Shot("2_biku", 192, _s2_cam, _s2_char, HALL, music="mischief", sfx=[(0.3, "shock", 0.7)], lines=[
+        Line(None, "想定外の ハプニング", 0.0, 8.0, style="caption"),
+        Line(None, "ビクッ@0.17,0.33", 0.25, 3.0, style="onoma"),
+        Line("renren", "", 0.25, 2.0, style="surprise"), Line("renren", "", 0.3, 8.0, style="sweat"),
+        Line("renren", "わっ！！", 0.3, 1.6),
+        Line("aiai", "", 2.0, 8.0, style="sparkle"),
+        Line("aiai", "あ、れんれんくん！ ちょうど よかった、今 帰るところ？", 2.0, 7.8),
+    ]),
+    Shot("3_gachi", 240, _s3_cam, _s3_char, HALL, music="flustered", sfx=[(0.3, "whoosh", 0.5)], lines=[
+        Line(None, "暴走する 緊張感", 0.0, 10.0, style="caption"),
+        Line(None, "ガチガチガチ…@0.84,0.45", 0.2, 10.0, style="onoma"),
+        Line("renren", "", 0.0, 10.0, style="shiver"), Line("renren", "", 0.0, 10.0, style="sweat"),
+        Line("aiai", "", 0.6, 2.0, style="surprise"),
+        Line("renren", "あ、あいあいさん！ クリスマス！ サンタ！ チキン！ イルミネーション！", 0.3, 5.4, voice="びくびく"),
+        Line("renren", "……と、とにかく 24日、僕と デートしてくださいっ！！", 5.6, 9.8),
+    ]),
+    Shot("4_present", 288, _s4_cam, _s4_char, HALL_NIGHT, music="romance", sfx=[(0.2, "sparkle", 0.6)], lines=[
+        Line(None, "最高の クリスマスプレゼント", 0.0, 12.0, style="caption"),
+        Line("aiai", "", 0.0, 12.0, style="sparkle"),
+        Line("aiai", "……ふふっ、単語が いっぱい。 ……うん、喜んで！ 私も 誘おうと 思ってたんだ", 0.3, 6.0),
+        Line("renren", "", 5.6, 12.0, style="hearts"),
+        Line("renren", "（サンタさん…… もう プレゼントは 十分です……！）", 6.4, 11.8, style="think"),
+    ]),
+]
+
+
 SCENES = {"snow": SNOW_SHOTS, "renren": RENREN_SHOTS, "renren_sheet": RENREN_SHEET,
           "aiai_sheet": AIAI_SHEET, "lala_sheet": LALA_SHEET,
           "kokoron_sheet": KOKORON_SHEET, "cast_sheet": CAST_SHEET,
           "bento": BENTO_SHOTS, "date": DATE_SHOTS, "seasons": SEASON_SHOTS, "warm": WARM_SHOTS,
           "bye": BYE_SHOTS, "push": PUSH_SHOTS,
-          "reply": REPLY_SHOTS, "sing": SING_SHOTS, "love": LOVE_SHOTS, "peek": PEEK_SHOTS, "night": NIGHT_SHOTS, "hinata": HINATA_SHOTS, "cake": CAKE_SHOTS, "fuwa": FUWA_SHOTS, "yuki": YUKI_SHOTS, "puru": PURU_SHOTS, "chika": CHIKA_SHOTS, "kotatsu": KOTA_SHOTS, "toki": TOKI_SHOTS, "tsun": TSUN_SHOTS, "xmas": XMAS_SHOTS}
+          "reply": REPLY_SHOTS, "sing": SING_SHOTS, "love": LOVE_SHOTS, "peek": PEEK_SHOTS, "night": NIGHT_SHOTS, "hinata": HINATA_SHOTS, "cake": CAKE_SHOTS, "fuwa": FUWA_SHOTS, "yuki": YUKI_SHOTS, "puru": PURU_SHOTS, "chika": CHIKA_SHOTS, "kotatsu": KOTA_SHOTS, "toki": TOKI_SHOTS, "tsun": TSUN_SHOTS, "xmas": XMAS_SHOTS, "seiya": SEIYA_SHOTS}
 
 
 # 作品ごとのBGM（曲調, シード）。曲調の一覧は `python music.py`
 SCENE_MUSIC = {"snow": ("snow", 1), "renren": ("sunny", 1), "bento": ("kitchen", 1),
-               "date": ("romance", 1), "seasons": ("sunny", 1), "warm": ("snow", 2), "bye": ("romance", 2), "push": ("mischief", 2), "reply": ("lullaby", 1), "sing": ("snow", 3), "love": ("romance", 3), "peek": ("kitchen", 3), "night": ("lullaby", 2), "hinata": ("healing", 3), "cake": ("kitchen", 4), "fuwa": ("healing", 4), "yuki": ("sunny", 4), "puru": ("healing", 5), "chika": ("romance", 5), "kotatsu": ("healing", 6), "toki": ("healing", 7), "tsun": ("mischief", 6), "xmas": ("snow", 8)}
+               "date": ("romance", 1), "seasons": ("sunny", 1), "warm": ("snow", 2), "bye": ("romance", 2), "push": ("mischief", 2), "reply": ("lullaby", 1), "sing": ("snow", 3), "love": ("romance", 3), "peek": ("kitchen", 3), "night": ("lullaby", 2), "hinata": ("healing", 3), "cake": ("kitchen", 4), "fuwa": ("healing", 4), "yuki": ("sunny", 4), "puru": ("healing", 5), "chika": ("romance", 5), "kotatsu": ("healing", 6), "toki": ("healing", 7), "tsun": ("mischief", 6), "xmas": ("snow", 8), "seiya": ("romance", 9)}
 CURRENT = "snow"
 
 
