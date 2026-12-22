@@ -24,3 +24,4 @@
 - **細かいしぐさ（れんれんくん系）**: `Character(hands=(右手, 左手), head_turn=, lean=, ear_droop=, eye_size=)`。hands はおすわりのローカル座標（見本の G_CLASP / G_BANZAI / G_FHEART / G_HUG など）。`props=("heart",)` で両手の間にハート。キーフレームは `scene._kf` / `_love`（`--scene love`、縦長 720×1280）。歌詞テロップは `Line(None, "I love you ♡", 0, 3, style="lyric")`。
 - 細かいしぐさは あいあいちゃん（と継承キャラ）でも使える。`press=1` でガラスに顔をむぎゅっ。丸窓の演出は `Line(None, "", 0, T, style="porthole")`（"haze" で窓がピンクにくもる）、黒字の歌詞は style="lyricink"。見本 `--scene peek`（縦長）。
 - れんれんくんの小物：`props=("nightcap",)` ナイトキャップ、`("snack",)` おやつの袋（両手の間）、`tired=1` で目の下にくま。`hands` を指定すると phone も両手の間に来る。見本 `--scene night`（縦長、テレビ部屋 `_tv_room()`・宇宙 `VOID`・分身 `_clones`）。
+- **画風（4コマに合わせたイラスト調）**: `Look(outline=True, toon=...)` のとき、キャラはベタ塗り＋やわらかい影1段、頭・耳・体・腕・脚・しっぽの境目にも太いこげ茶の線、仕上げに紙の質感と暖かい色味（`renderer.py`）。頭身・目・体形は漫画の設定画（れんれん・あいあいの3体並びの画像）に合わせてある。以後の作品はこの画風で作る（ユーザー指定）。

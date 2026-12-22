@@ -25,11 +25,11 @@ PAD = np.array((0.97, 0.66, 0.68), F)
 WHITE = np.array((1.0, 1.0, 1.0), F)
 
 # ---- 形（ローカル座標。立ち姿で耳の先まで約1.45）
-HEAD_C, HEAD_R = (0.0, 0.66, 0.0), (0.30, 0.27, 0.27)
+HEAD_C, HEAD_R = (0.0, 0.66, 0.0), (0.315, 0.27, 0.27)
 CHEEK_C, CHEEK_R = (0.12, 0.60, 0.06), (0.17, 0.14, 0.17)
 MUZZLE_C, MUZZLE_R = (0.0, 0.59, 0.19), (0.10, 0.07, 0.08)
-EAR_A, EAR_B, EAR_RA, EAR_RB = (0.10, 0.86, -0.03), (0.15, 1.14, -0.06), 0.09, 0.078
-EYE_C, EYE_R = (0.115, 0.67, 0.225), (0.06, 0.07, 0.03)
+EAR_A, EAR_B, EAR_RA, EAR_RB = (0.12, 0.86, -0.03), (0.2, 1.13, -0.06), 0.1, 0.088
+EYE_C, EYE_R = (0.12, 0.665, 0.225), (0.064, 0.068, 0.03)
 NOSE_C, NOSE_R = (0.0, 0.628, 0.268), (0.028, 0.019, 0.02)
 BLUSH_C = (0.18, 0.585)
 HEAD_PIVOT = (0.0, 0.46, 0.0)
@@ -44,16 +44,16 @@ def layout(c):
     w = c.tail_wag
     if c.pose == "sit":
         L["head_off"] = -0.02
-        L["body"] = ((0.0, 0.25, -0.02), (0.27, 0.26, 0.24))
+        L["body"] = ((0.0, 0.25, -0.02), (0.33, 0.27, 0.28))
         for s in (1, -1):
-            L["legs"].append(("thigh", (s * 0.16, 0.12, 0.02), (0.11, 0.11, 0.15)))
-            L["feet"].append(((s * 0.16, 0.05, 0.17), (0.07, 0.05, 0.09)))
+            L["legs"].append(("thigh", (s * 0.19, 0.12, 0.04), (0.13, 0.11, 0.16)))
+            L["feet"].append(((s * 0.2, 0.055, 0.2), (0.085, 0.06, 0.09)))
             down, up = (s * 0.09, 0.12, 0.18), (s * 0.10, 0.44, 0.24)
             L["arms"].append(((s * 0.11, 0.34, 0.11), _lerp3(down, up, c.arm_raise), 0.062, 0.058))
         L["tail"] = (0.03 * w, 0.12, -0.24)
     else:
         L["head_off"] = 0.15
-        L["body"] = ((0.0, 0.36, 0.0), (0.21, 0.25, 0.19))
+        L["body"] = ((0.0, 0.36, 0.0), (0.25, 0.26, 0.23))
         for s in (1, -1):
             ph = c.walk_phase + (0 if s > 0 else math.pi)
             step = 0.075 * math.sin(ph)
@@ -105,7 +105,7 @@ class Aiai(Renren):
     POM_R = POM_R
     WHITE = WHITE
     MOUTH_FLAT_TOP = False
-    HEAD_SCALE = 1.25
+    HEAD_SCALE = 1.33
     layout = staticmethod(layout)
 
 
@@ -250,7 +250,7 @@ class Aiai(Renren):
             ly = h[:, 1] - ey
             # 目のふち（外側上）から短く外へ。長いと眉毛に見えて怒り顔になるので注意
             lash = (lx > 0.04) & (lx < 0.066) & (np.abs(ly - (0.043 + 0.45 * (lx - 0.04))) < 0.0055 * op)
-            paint(isH & (h[:, 2] > 0.1) & lash, self.LINE)
+            # 4コマの絵に合わせて、まつげは描かない（丸い黒目だけ）
 
 
         # 耳の内側ピンク
@@ -276,7 +276,7 @@ class Aiai(Renren):
             sel = isEye & (np.sign(h[:, 0]) == side)
             dx, dy = (h[:, 0] - ex) / self.eye_size, (h[:, 1] - ey) / self.eye_size
             paint(sel, self.EYE_DARK)
-            paint(sel, self.EYE_LIGHT, 0.55 * _ss(0.0, -0.055, dy))
+            paint(sel, self.EYE_LIGHT, 0.2 * _ss(0.0, -0.055, dy))
             hl = ((dx + 0.018) ** 2 + (dy - 0.022) ** 2) < 0.019 ** 2
             hl2 = ((dx - 0.02) ** 2 + (dy + 0.024) ** 2) < 0.008 ** 2
             paint(sel & (hl | hl2), self.WHITE)
