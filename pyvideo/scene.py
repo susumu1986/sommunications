@@ -3567,17 +3567,197 @@ NEN_SHOTS = [
 ]
 
 
+# ---------------------------------------------------------------- 四コマ「こたつでドキドキ！年越しカウントダウン」（4人）
+# こたつで年越しそば → こころんが眠りかける → カウントダウン → ハッピーニューイヤー
+
+TATAMI = (0.8, 0.84, 0.58)
+KZ = 0.2   # こたつの奥行き中心
+SIT_Z = KZ - 0.75
+
+
+KT = 0.42   # こたつの天板の高さ
+
+
+def _low_kotatsu(cx, cz, hx=1.12, hz=0.5):
+    """背の低いこたつ（天板・赤いふとん＋オレンジのチェック・白いふち）"""
+    b = [((cx, KT, cz), (hx + 0.04, 0.03, hz + 0.04), WOOD, 0.02),
+         ((cx, KT / 2, cz), (hx, KT / 2 - 0.01, hz), KOTA_RED, 0.08),
+         ((cx, 0.025, cz), (hx + 0.12, 0.025, hz + 0.12), (0.98, 0.96, 0.92), 0.03)]
+    for i in range(6):
+        for j in range(2):
+            if (i + j) % 2 == 0:
+                b.append(((cx - hx + 0.2 + 0.38 * i, KT * 0.68 - 0.16 * j, cz + hz + 0.005), (0.15, 0.07, 0.012), KOTA_ORANGE, 0.01))
+    return b
+
+
+def _bowls(cx, cz, xs):
+    """年越しそばのどんぶり（黒いうつわ・そばの色）とみかん"""
+    y = KT + 0.03
+    b = []
+    for x in xs:
+        b += [((cx + x, y + 0.05, cz + 0.32), (0.12, 0.055, 0), (0.22, 0.16, 0.14), 0.03, False, "cyl"),
+              ((cx + x, y + 0.1, cz + 0.32), (0.1, 0.008, 0), (0.66, 0.56, 0.44), 0.0, False, "cyl"),
+              ((cx + x + 0.03, y + 0.112, cz + 0.34), (0.03, 0.01, 0.03), (0.45, 0.7, 0.35), 0.0, False, "ball")]
+    b.append(((cx, y + 0.012, cz + 0.05), (0.2, 0.012, 0), (0.75, 0.52, 0.3), 0.01, False, "cyl"))   # みかんのお皿
+    for dx, dz, dy in ((-0.07, 0.03, 0.0), (0.07, 0.03, 0.0), (0.0, 0.1, 0.0), (0.0, 0.02, 0.07)):
+        b.append(((cx + dx, y + 0.07 + dy, cz + dz), (0.065, 0.055, 0.065), (1.0, 0.58, 0.12), 0.0, False, "ball"))
+    for dx in (-0.55, 0.55):
+        b.append(((cx + dx, y + 0.06, cz + 0.45), (0.065, 0.055, 0.065), (1.0, 0.58, 0.12), 0.0, False, "ball"))
+    return b
+
+
+def _nye_room(tv=False, newyear=False):
+    wall = (1.0, 0.93, 0.8)
+    b = list(_sun_window(-1.35, (0.95, 0.66, 0.6), glass=(0.12, 0.16, 0.36)))
+    b += [((-1.35, 1.35, -1.105), (0.03, 0.03, 0.01), (1.0, 0.95, 0.6), 0.0, True, "ball"),
+          ((-1.6, 1.0, -1.105), (0.02, 0.02, 0.01), (1.0, 0.95, 0.6), 0.0, True, "ball"),
+          ((-1.1, 0.8, -1.105), (0.02, 0.02, 0.01), (1.0, 0.95, 0.6), 0.0, True, "ball")]
+    for x in (1.15, 1.75):   # しょうじ
+        b.append(((x, 1.05, -1.13), (0.28, 0.95, 0.02), (0.98, 0.96, 0.9), 0.0))
+        for k in range(1, 4):
+            b.append(((x, 0.1 + k * 0.48, -1.1), (0.28, 0.012, 0.01), (0.72, 0.52, 0.32), 0.0))
+        b.append(((x, 1.05, -1.1), (0.012, 0.95, 0.01), (0.72, 0.52, 0.32), 0.0))
+    if tv:
+        b += list(_tv(-1.85))
+        if newyear:   # 画面がお正月のはなやかな色に
+            b.append(((-1.85, 0.68, -0.95), (0.34, 0.2, 0.005), (1.0, 0.75, 0.55), 0.0, True))
+        else:
+            b.append(((-1.85, 0.68, -0.95), (0.34, 0.2, 0.005), (0.1, 0.12, 0.18), 0.0))
+    b += _low_kotatsu(0.0, KZ) + _bowls(0.0, KZ, (-0.8, -0.27, 0.27, 0.8))
+    for x in (-1.32, -0.45, 0.45):   # ざぶとん
+        b.append(((x, 0.03, SIT_Z), (0.26, 0.03, 0.24), (0.45, 0.52, 0.72), 0.03))
+    lk = _room_look(wall, b)
+    lk.ground_col = TATAMI
+    lk.toon = 1.0
+    return lk
+
+
+NYE_1 = _nye_room()
+NYE_3 = _nye_room(tv=True)
+NYE_4 = _nye_room(tv=True, newyear=True)
+
+
+def _nye_cast(t, r_kw={}, a_kw={}, l_kw={}, k_kw={}):
+    r = renren(pose="sit", x=-1.32, z=SIT_Z, yaw=0.15, expression="happy", blush=0.4,
+               hands=((0.12, 0.5, 0.3), (-0.12, 0.5, 0.3)), tail_wag=0.5 * math.sin(t * 5))
+    a = aiai(pose="sit", x=-0.45, z=SIT_Z, yaw=0.05, expression="happy", blush=0.5,
+             hands=((0.07, 0.52, 0.28), (-0.07, 0.52, 0.28)))
+    la = lala(pose="sit", x=0.45, z=SIT_Z, yaw=-0.05, expression="happy", blush=0.5, mouth_open=0.3,
+              hands=((0.08, 0.5, 0.3), (-0.08, 0.5, 0.3)), tail_wag=0.4 * math.sin(t * 2.5))
+    k = kokoron(x=1.55, z=KZ - 0.05, yaw=-0.6, expression="happy", blush=0.5, bob=0.0)
+    for c, kw in ((r, r_kw), (a, a_kw), (la, l_kw), (k, k_kw)):
+        for key_, v in kw.items():
+            setattr(c, key_, v)
+    return [r, a, la, k]
+
+
+def _ny_cam(z0, z1, ty=0.85):
+    def cam(u):
+        e = smooth(u)
+        return Camera(pos=(lerp(0.12, 0.04, e), 1.3, lerp(z0, z1, e) - 0.75), target=(0.05, ty - 0.1, -0.3), fov=46)
+    return cam
+
+
+def _ny1_char(u):
+    t = u * 215 / FPS
+    talk_r = t < 4.2
+    return _nye_cast(t, r_kw=dict(mouth_open=0.4 + 0.25 * math.sin(t * 7) if talk_r else 0.2,
+                                  hands=((0.14, 0.72, 0.36), (-0.12, 0.62, 0.36))),
+                     a_kw=dict(mouth_open=0.4 + 0.2 * math.sin(t * 6) if not talk_r else 0.1, expression="normal",
+                               eye_size=1.08, hands=((0.06, 0.58, 0.28), (-0.06, 0.58, 0.28))),
+                     k_kw=dict(head_tilt=0.05 * math.sin(t * 1.5)))
+
+
+def _ny2_char(u):
+    t = u * 263 / FPS
+    shake = math.sin(t * 14)
+    nod = 0.12 + 0.1 * math.sin(t * 1.6)
+    return _nye_cast(t, r_kw=dict(expression="normal", mouth_open=0.3, eye_size=1.1),
+                     a_kw=dict(expression="normal", mouth_open=0.3, eye_size=1.1,
+                               hands=((0.06, 0.6, 0.28), (-0.06, 0.6, 0.28))),
+                     l_kw=dict(expression="normal", x=0.6, yaw=-0.55, eye_size=1.1, mouth_open=0.5 + 0.3 * abs(shake),
+                               blush=0.6, hands=((-0.18 + 0.03 * shake, 0.55, 0.38), (-0.32 + 0.03 * shake, 0.58, 0.3))),
+                     k_kw=dict(expression="sleepy", blink=1.0, head_tilt=-nod + 0.03 * shake, x=1.48,
+                               mouth_open=0.15 if t < 5 else 0.05))
+
+
+def _ny3_char(u):
+    t = u * 239 / FPS
+    up = key(t, [(0.0, 0.0), (0.8, 1.0)])
+    hop = 0.02 * abs(math.sin(t * 6))
+    hr = ((0.3, lerp(0.5, 0.95, up), 0.25), (-0.3, lerp(0.5, 0.95, up), 0.25))
+    return _nye_cast(t, r_kw=dict(hands=hr, mouth_open=0.6, bob=hop, blink=0.0),
+                     a_kw=dict(hands=((0.2, lerp(0.5, 0.85, up), 0.28), (-0.2, lerp(0.5, 0.85, up), 0.28)),
+                               mouth_open=0.6, bob=hop, blink=0.0),
+                     l_kw=dict(hands=((0.22, lerp(0.5, 0.8, up), 0.3), (-0.22, lerp(0.5, 0.8, up), 0.3)),
+                               mouth_open=0.6, expression="normal", eye_size=1.05),
+                     k_kw=dict(expression="happy", mouth_open=0.4 + 0.2 * math.sin(t * 6), bob=hop,
+                               hands=((0.35, 0.75, 0.2), (-0.3, 0.6, 0.25))))
+
+
+def _ny4_char(u):
+    t = u * 263 / FPS
+    hop = 0.03 * abs(math.sin(t * 7))
+    hr = ((0.32, 0.98, 0.25), (-0.32, 0.98, 0.25))
+    return _nye_cast(t, r_kw=dict(hands=hr, mouth_open=0.7, bob=hop, blink=0.0, blush=0.6),
+                     a_kw=dict(hands=((0.22, 0.9, 0.28), (-0.22, 0.9, 0.28)), mouth_open=0.7, bob=hop, blink=0.0,
+                               blush=0.6),
+                     l_kw=dict(hands=((0.24, 0.85, 0.3), (-0.24, 0.85, 0.3)), mouth_open=0.7, bob=hop, blink=0.0,
+                               blush=0.6),
+                     k_kw=dict(hands=((0.4, 0.85, 0.2), (-0.4, 0.85, 0.2)), mouth_open=0.5, bob=hop))
+
+
+NYE_SHOTS = [
+    Shot("1_soba", 216, _ny_cam(4.3, 4.0), _ny1_char, NYE_1, music="kitchen", lines=[
+        Line(None, "大晦日、 年越しまで あと5分……。", 0.0, 9.0, style="caption"),
+        Line(None, "11:55", 0.0, 9.0, style="clock"),
+        Line("renren", "いよいよ 今年も あと 少しだな！", 0.3, 4.2),
+        Line("aiai", "なんだか ドキドキ するね♪", 4.5, 8.6),
+    ]),
+    Shot("2_suima", 264, _ny_cam(4.0, 3.7), _ny2_char, NYE_1, music="mischief", lines=[
+        Line(None, "こころんくんの 睡魔ピンチ！", 0.0, 11.0, style="caption"),
+        Line(None, "11:58", 0.0, 11.0, style="clock"),
+        Line("kokoron", "", 0.2, 11.0, style="zzz"),
+        Line("renren", "", 4.6, 11.0, style="sweat"), Line("aiai", "", 4.6, 11.0, style="sweat"),
+        Line("kokoron", "ふぁ〜…… こたつ、 ぽかぽかで 極楽だねぇ〜…… すやぁ", 0.3, 4.4),
+        Line("lala", "ちょっと こころん！ 今 寝たら 来年に なっちゃうわよ！ 起きなさい！", 4.6, 10.6),
+    ]),
+    Shot("3_count", 240, _ny_cam(4.2, 3.9, 0.9), _ny3_char, NYE_3, music="march", sfx=[(4.4, "pop", 0.5), (5.4, "pop", 0.5), (6.4, "pop", 0.6)], lines=[
+        Line(None, "みんなで カウントダウン！", 0.0, 10.0, style="caption"),
+        Line(None, "11:59", 0.0, 10.0, style="clock"),
+        Line(None, "23:59:57@0.13,0.3", 0.0, 4.2, style="onoma"),
+        Line(None, "", 0.3, 10.0, style="sparkle"),
+        Line("kokoron", "おめめ パッチリ だねぇ〜！", 0.3, 4.0),
+        Line(None, "3@0.5,0.6", 4.4, 5.3, style="onoma"),
+        Line(None, "2@0.5,0.6", 5.4, 6.3, style="onoma"),
+        Line(None, "1……!!@0.5,0.6", 6.4, 9.8, style="onoma"),
+        Line("narrator", "3、 2、 1……！！", 4.4, 9.6, style="subtitle"),
+    ]),
+    Shot("4_newyear", 264, _ny_cam(4.4, 4.1, 0.9), _ny4_char, NYE_4, music="sunny", sfx=[(0.2, "pop", 0.9), (0.3, "sparkle", 0.7)], lines=[
+        Line(None, "笑顔の ハッピーニューイヤー！", 0.0, 11.0, style="caption"),
+        Line(None, "12:00", 0.0, 11.0, style="clock"),
+        Line(None, "gold", 0.0, 3.0, style="burst"),
+        Line(None, "", 0.0, 11.0, style="sparkle"),
+        Line(None, "パーン!@0.7,0.42", 0.1, 3.2, style="onoma"),
+        Line(None, "Happy New Year!@0.2,0.3", 3.8, 11.0, style="onoma"),
+        Line("renren", "あけまして おめでとう！！", 0.4, 3.6),
+        Line("aiai", "今年も よろしくねっ♪", 3.9, 6.6),
+        Line("narrator", "新しい 一年の 幕開け！", 7.0, 10.6, style="subtitle"),
+    ]),
+]
+
+
 SCENES = {"snow": SNOW_SHOTS, "renren": RENREN_SHOTS, "renren_sheet": RENREN_SHEET,
           "aiai_sheet": AIAI_SHEET, "lala_sheet": LALA_SHEET,
           "kokoron_sheet": KOKORON_SHEET, "cast_sheet": CAST_SHEET,
           "bento": BENTO_SHOTS, "date": DATE_SHOTS, "seasons": SEASON_SHOTS, "warm": WARM_SHOTS,
           "bye": BYE_SHOTS, "push": PUSH_SHOTS,
-          "reply": REPLY_SHOTS, "sing": SING_SHOTS, "love": LOVE_SHOTS, "peek": PEEK_SHOTS, "night": NIGHT_SHOTS, "hinata": HINATA_SHOTS, "cake": CAKE_SHOTS, "fuwa": FUWA_SHOTS, "yuki": YUKI_SHOTS, "puru": PURU_SHOTS, "chika": CHIKA_SHOTS, "kotatsu": KOTA_SHOTS, "toki": TOKI_SHOTS, "tsun": TSUN_SHOTS, "xmas": XMAS_SHOTS, "seiya": SEIYA_SHOTS, "nigiyaka": NIGI_SHOTS, "hokkori": NEN_SHOTS}
+          "reply": REPLY_SHOTS, "sing": SING_SHOTS, "love": LOVE_SHOTS, "peek": PEEK_SHOTS, "night": NIGHT_SHOTS, "hinata": HINATA_SHOTS, "cake": CAKE_SHOTS, "fuwa": FUWA_SHOTS, "yuki": YUKI_SHOTS, "puru": PURU_SHOTS, "chika": CHIKA_SHOTS, "kotatsu": KOTA_SHOTS, "toki": TOKI_SHOTS, "tsun": TSUN_SHOTS, "xmas": XMAS_SHOTS, "seiya": SEIYA_SHOTS, "nigiyaka": NIGI_SHOTS, "hokkori": NEN_SHOTS, "toshikoshi": NYE_SHOTS}
 
 
 # 作品ごとのBGM（曲調, シード）。曲調の一覧は `python music.py`
 SCENE_MUSIC = {"snow": ("snow", 1), "renren": ("sunny", 1), "bento": ("kitchen", 1),
-               "date": ("romance", 1), "seasons": ("sunny", 1), "warm": ("snow", 2), "bye": ("romance", 2), "push": ("mischief", 2), "reply": ("lullaby", 1), "sing": ("snow", 3), "love": ("romance", 3), "peek": ("kitchen", 3), "night": ("lullaby", 2), "hinata": ("healing", 3), "cake": ("kitchen", 4), "fuwa": ("healing", 4), "yuki": ("sunny", 4), "puru": ("healing", 5), "chika": ("romance", 5), "kotatsu": ("healing", 6), "toki": ("healing", 7), "tsun": ("mischief", 6), "xmas": ("snow", 8), "seiya": ("romance", 9), "nigiyaka": ("snow", 9), "hokkori": ("healing", 9)}
+               "date": ("romance", 1), "seasons": ("sunny", 1), "warm": ("snow", 2), "bye": ("romance", 2), "push": ("mischief", 2), "reply": ("lullaby", 1), "sing": ("snow", 3), "love": ("romance", 3), "peek": ("kitchen", 3), "night": ("lullaby", 2), "hinata": ("healing", 3), "cake": ("kitchen", 4), "fuwa": ("healing", 4), "yuki": ("sunny", 4), "puru": ("healing", 5), "chika": ("romance", 5), "kotatsu": ("healing", 6), "toki": ("healing", 7), "tsun": ("mischief", 6), "xmas": ("snow", 8), "seiya": ("romance", 9), "nigiyaka": ("snow", 9), "hokkori": ("healing", 9), "toshikoshi": ("sunny", 9)}
 CURRENT = "snow"
 
 
