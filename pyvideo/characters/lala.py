@@ -139,9 +139,13 @@ class Lala(Aiai):
         horn = self._horns(h)
         wing = np.minimum(self._wings(q), self._devil_tail(q))
         hat = self._hat(h) if self.hat else np.full(len(q), 1e3, F)
-        dd = np.stack([d, eyes, nose, horn, wing, hat], 0)
+        parts, mats = [d, eyes, nose, horn, wing, hat], [fur_mat, EYE, NOSE, HORN, WING, HAT]
+        for d_, m_ in self.winter(q) + self.extras(q):   # 冬の小物（ケーキ・ココアなど）
+            parts.append(d_)
+            mats.append(m_)
+        dd = np.stack(parts, 0)
         which = dd.argmin(0)
-        mat = np.choose(which, [fur_mat, EYE, NOSE, HORN, WING, HAT])
+        mat = np.choose(which, mats)
         return dd.min(0) * self.dist_scale(), mat
 
     def colorize(self, p, n, mat):
