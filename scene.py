@@ -3747,17 +3747,244 @@ NYE_SHOTS = [
 ]
 
 
+# ---------------------------------------------------------------- 四コマ「晴れ着でわいわい初詣」（4人）
+# 神社で待ち合わせ → ララ乱入 → お参り → おみくじ
+# 手づくりの感じを出すため：手持ちカメラの小さなゆれ・ばらばらのまばたき・左右非対称のしぐさ・間のあるセリフ
+
+AKA = (0.86, 0.22, 0.18)     # 朱色
+STONE = (0.72, 0.72, 0.74)
+
+
+def _hand_cam(pos, target, fov, t, amt=1.0):
+    """手持ちカメラ：周期のそろわない小さなゆれ"""
+    dx = amt * (0.012 * math.sin(t * 0.73 + 1.1) + 0.006 * math.sin(t * 1.91))
+    dy = amt * (0.008 * math.sin(t * 0.97 + 0.4) + 0.004 * math.sin(t * 2.3 + 2.0))
+    return Camera(pos=(pos[0] + dx, pos[1] + dy, pos[2]), target=(target[0] + dx * 0.4, target[1] + dy * 0.4, target[2]), fov=fov)
+
+
+def _nblink(t, seed):
+    """間隔がばらばらのまばたき（_blink と同じ向き）"""
+    gaps = (2.7, 4.1, 1.6, 3.4, 5.2, 2.2, 3.8)
+    k, acc = seed % len(gaps), -0.3 * seed
+    while acc + gaps[k] < t:
+        acc += gaps[k]
+        k = (k + 1) % len(gaps)
+    return 0.0 if t - acc < 0.11 else 1.0
+
+
+def _torii(x, z, s=1.0):
+    h = 2.0 * s
+    return [((x - 0.75 * s, h / 2, z), (0.07 * s, h / 2, 0), AKA, 0.01, False, "cyl"),
+            ((x + 0.75 * s, h / 2, z), (0.07 * s, h / 2, 0), AKA, 0.01, False, "cyl"),
+            ((x, h * 0.82, z), (0.95 * s, 0.05 * s, 0.06 * s), AKA, 0.01),
+            ((x, h + 0.04, z), (1.15 * s, 0.07 * s, 0.09 * s), (0.2, 0.18, 0.18), 0.02),
+            ((x, h + 0.13, z), (1.18 * s, 0.03 * s, 0.1 * s), (0.96, 0.97, 1.0), 0.02),        # 屋根の雪
+            ((x, h * 0.91, z + 0.07 * s), (0.12 * s, 0.09 * s, 0.01), (0.25, 0.22, 0.2), 0.0)]
+
+
+def _lantern(x, z):
+    """石どうろう（雪つき・あかり）"""
+    return [((x, 0.05, z), (0.2, 0.05, 0.2), STONE, 0.01),
+            ((x, 0.4, z), (0.06, 0.32, 0), STONE, 0.01, False, "cyl"),
+            ((x, 0.82, z), (0.14, 0.11, 0.14), STONE, 0.01),
+            ((x, 0.82, z + 0.13), (0.07, 0.06, 0.012), (1.0, 0.85, 0.5), 0.0, True),
+            ((x, 0.99, z), (0.22, 0.05, 0.22), STONE, 0.02),
+            ((x, 1.06, z), (0.2, 0.035, 0.2), (0.97, 0.98, 1.0), 0.03)]
+
+
+def _shrine(x, z, w=3.0, bell=False, box=False):
+    """お社：木の柱・かべ・屋根（雪）・しめなわ・すず・おさいせん箱"""
+    wood, dark = (0.66, 0.46, 0.3), (0.32, 0.22, 0.16)
+    b = [((x, 0.12, z), (w / 2 + 0.2, 0.12, 0.7), STONE, 0.01),
+         ((x, 0.95, z - 0.2), (w / 2, 0.72, 0.4), wood, 0.01),
+         ((x, 1.85, z), (w / 2 + 0.45, 0.1, 0.85), dark, 0.03),
+         ((x, 2.05, z - 0.1), (w / 2 + 0.2, 0.14, 0.6), dark, 0.03),
+         ((x, 2.22, z - 0.1), (w / 2 + 0.25, 0.04, 0.62), (0.97, 0.98, 1.0), 0.04)]
+    for px in (-w / 2, -w / 6, w / 6, w / 2):
+        b.append(((x + px, 0.95, z + 0.22), (0.06, 0.72, 0), (0.55, 0.36, 0.22), 0.01, False, "cyl"))
+    for px in (-w / 3, 0.0, w / 3):   # 格子戸
+        b.append(((x + px, 0.95, z + 0.205), (w / 7, 0.55, 0.01), (0.86, 0.76, 0.58), 0.0))
+    b.append(((x, 1.55, z + 0.3), (w / 2, 0.04, 0.04), (0.88, 0.8, 0.55), 0.02))   # しめなわ
+    for px in (-0.5, 0.0, 0.5):
+        b.append(((x + px, 1.42, z + 0.31), (0.04, 0.08, 0.005), (1.0, 1.0, 1.0), 0.0))
+    if bell:
+        b += [((x, 1.45, z + 0.45), (0.1, 0.09, 0.1), (0.95, 0.75, 0.3), 0.01, False, "ball"),
+              ((x, 0.95, z + 0.45), (0.025, 0.45, 0), (0.85, 0.72, 0.5), 0.0, False, "cyl"),
+              ((x + 0.04, 0.95, z + 0.46), (0.008, 0.45, 0.008), (0.9, 0.2, 0.2), 0.0)]
+    if box:
+        b += [((x, 0.3, z + 0.95), (0.6, 0.3, 0.25), (0.55, 0.38, 0.24), 0.02),
+              ((x, 0.61, z + 0.95), (0.62, 0.02, 0.27), (0.4, 0.27, 0.17), 0.01)]
+        for k in range(6):
+            b.append(((x - 0.5 + k * 0.2, 0.625, z + 0.95), (0.03, 0.006, 0.24), (0.25, 0.16, 0.1), 0.0))
+    return b
+
+
+def _sando(z0, z1):
+    """石だたみの参道"""
+    b = []
+    for i in range(int((z1 - z0) / 0.5)):
+        z = z0 + 0.25 + i * 0.5
+        for j, x in enumerate((-0.42, 0.42) if i % 2 else (-0.6, 0.0, 0.6)):
+            w = 0.4 if i % 2 else 0.28
+            b.append(((x + (0.02 if j % 2 else -0.015), 0.006, z), (w, 0.006, 0.22), (0.78, 0.78, 0.8), 0.01))
+    return b
+
+
+HATSU_GATE = _snowlook((0.45, 0.66, 0.92), (0.82, 0.89, 0.98), boxes=_torii(0.0, -2.6, 1.3)
+                       + _shrine(0.0, -5.2, 3.2) + _lantern(-1.75, -1.0) + _lantern(1.75, -1.0)
+                       + _sando(-4.4, 1.0), snow=1200, ambience="quiet")
+HATSU_GATE.toon = 1.0
+HATSU_GATE.fog_density = 0.012
+HATSU_PINK = _room_look((1.0, 0.86, 0.8), [((0.0, 2.0, -1.1), (9.0, 3.0, 0.02), (1.0, 0.86, 0.8), 0.0)])
+HATSU_PINK.toon = 1.0
+HATSU_PRAY = _snowlook((0.45, 0.66, 0.92), (0.82, 0.89, 0.98), boxes=_shrine(0.0, -2.3, 3.4, bell=True, box=True)
+                       + _lantern(2.3, -0.6) + _sando(-0.9, 1.5), snow=1000, ambience="quiet")
+HATSU_PRAY.toon = 1.0
+HATSU_PRAY.fog_density = 0.012
+HATSU_OMI = _snowlook((0.45, 0.66, 0.92), (0.82, 0.89, 0.98), boxes=_shrine(-1.6, -3.2, 2.6) + _torii(2.2, -2.6, 0.8)
+                      + _lantern(1.3, -1.6) + _sando(-2.0, 1.2), snow=1000, ambience="quiet")
+HATSU_OMI.toon = 1.0
+HATSU_OMI.fog_density = 0.012
+
+
+def _h1_n_cam(u):
+    t = u * 215 / FPS
+    e = smooth(u)
+    return _hand_cam((lerp(-0.15, 0.0, e), 1.25, lerp(3.4, 3.1, e)), (0.0, 1.15, -0.6), 48, t)
+
+
+def _h1_n_char(u):
+    t = u * 215 / FPS
+    talk_r = t < 4.6
+    r = renren(pose="stand", x=-0.72, yaw=0.32, props=("scarf_cream",), blush=lerp(0.4, 0.75, min(t / 2, 1)),
+               expression="normal", eye_size=1.08, blink=_nblink(t, 1),
+               mouth_open=(0.3 + 0.25 * abs(math.sin(t * 6.3))) if talk_r and t > 0.5 else 0.12,
+               head_tilt=0.04 * math.sin(t * 0.8) - 0.03, ear_droop=0.0,
+               hands=((0.16, 0.4, 0.26), (-0.1, 0.5, 0.32)), tail_wag=0.5 * math.sin(t * 6.1) * min(t / 1.5, 1))
+    a = aiai(pose="stand", x=0.72, yaw=-0.3, props=("scarf",), blush=0.6 + 0.2 * (t > 4.6),
+             expression="happy" if t > 4.8 else "normal", blink=_nblink(t, 4) if t < 4.8 else 0.0,
+             mouth_open=(0.3 + 0.2 * abs(math.sin(t * 5.7))) if t > 5.0 else 0.1,
+             head_tilt=0.08 + 0.05 * math.sin(t * 0.9 + 1), hands=((0.08, 0.6, 0.26), (-0.12, 0.42, 0.28)))
+    return [r, a]
+
+
+def _h2_n_cam(u):
+    t = u * 263 / FPS
+    e = smooth(u)
+    return _hand_cam((lerp(0.1, 0.0, e), 1.2, lerp(4.6, 4.3, e)), (0.1, 0.85, -0.3), 46, t, 1.3)
+
+
+def _h2_n_char(u):
+    t = u * 263 / FPS
+    shock = key(t, [(0.0, 0.0), (0.35, 1.0), (3.0, 1.0), (4.0, 0.4)])
+    r = renren(pose="stand", x=-1.3, yaw=0.45, props=("scarf_cream",), expression="normal",
+               eye_size=lerp(1.0, 1.22, shock), mouth_open=lerp(0.2, 0.85, shock) if t < 2.4 else 0.2,
+               blush=0.6, blink=_nblink(t, 2), hands=((0.16, 0.5 + 0.06 * shock, 0.3), (-0.13, 0.42, 0.3)),
+               tail_wag=0.0 if t < 3 else 0.4 * math.sin(t * 5))
+    a = aiai(pose="stand", x=-0.55, yaw=0.3, props=("scarf",), expression="happy" if t > 5.5 else "normal",
+             eye_size=lerp(1.0, 1.15, shock), blush=0.55, blink=_nblink(t, 5),
+             mouth_open=0.4 if 1.6 < t < 2.3 else 0.12, hands=((0.07, 0.62, 0.26), (-0.06, 0.6, 0.27)))
+    lx = lerp(1.0, 0.35, smooth(min(t / 0.9, 1.0)))
+    la = lala(pose="stand", x=lx, z=0.15, yaw=-0.35, expression="happy", blink=0.0 if 2.5 < t < 7.0 else _nblink(t, 3),
+              blush=0.5, mouth_open=(0.35 + 0.3 * abs(math.sin(t * 7.1))) if 2.5 < t < 7.0 else 0.25,
+              hands=((0.12, 0.42, 0.3), (-0.32, 0.72 + 0.04 * math.sin(t * 9), 0.34)), tail_wag=0.6 * math.sin(t * 3.3))
+    k = kokoron(x=1.35, z=0.1, yaw=-0.3, expression="happy", blush=0.55,
+                mouth_open=(0.3 + 0.2 * abs(math.sin(t * 4.9))) if t > 7.2 else 0.05,
+                bob=0.012 * abs(math.sin(t * 3.7)), head_tilt=0.05 * math.sin(t * 1.1))
+    return [r, a, la, k]
+
+
+def _h3_n_cam(u):
+    t = u * 287 / FPS
+    e = smooth(u)
+    return _hand_cam((lerp(0.0, 0.08, e), 1.4, lerp(4.1, 3.8, e)), (0.0, 1.1, -0.6), 48, t, 0.8)
+
+
+def _h3_n_char(u):
+    t = u * 287 / FPS
+    pray = key(t, [(0.0, 0.0), (0.9, 1.0)])
+    def hp(w):   # 胸の前で手を合わせる
+        return ((lerp(0.12, 0.02, pray), lerp(0.42, 0.58, pray), 0.3), (lerp(-0.12, -0.02, pray), lerp(0.42, 0.58, pray), 0.3))
+    r = renren(pose="stand", x=-1.25, yaw=0.3, props=("scarf_cream",), expression="normal", blink=lerp(1.0, 0.3, pray),
+               blush=0.5, mouth_open=0.05, hands=hp(0), head_tilt=-0.05)
+    a = aiai(pose="stand", x=-0.42, yaw=0.12, props=("scarf",), expression="happy", blink=0.0 if pray > 0.5 else 1.0,
+             blush=0.6, mouth_open=0.05, hands=hp(0), head_tilt=0.06)
+    la = lala(pose="stand", x=0.48, yaw=-0.12, expression="happy", blink=0.0 if pray > 0.5 else 1.0, blush=0.6,
+              mouth_open=0.2, hands=hp(0), head_tilt=-0.04, tail_wag=0.3 * math.sin(t * 2.1))
+    k = kokoron(x=1.3, z=0.05, yaw=-0.25, expression="happy", blush=0.5,
+                hands=((0.05, 0.55, 0.3), (-0.05, 0.55, 0.3)), head_tilt=0.04 * math.sin(t * 0.9))
+    return [r, a, la, k]
+
+
+def _h4_n_cam(u):
+    t = u * 311 / FPS
+    e = smooth(u)
+    return _hand_cam((lerp(-0.1, 0.05, e), 1.25, lerp(3.95, 3.65, e)), (0.05, 1.0, -0.4), 47, t)
+
+
+def _h4_n_char(u):
+    t = u * 311 / FPS
+    r = renren(pose="stand", x=-1.25, yaw=0.25, props=("scarf_cream", "card"), expression="happy", blink=0.0,
+               blush=0.6, mouth_open=(0.45 + 0.25 * abs(math.sin(t * 6.7))) if t < 3.8 else 0.3,
+               tail_wag=0.8 * math.sin(t * 6.4), bob=0.015 * abs(math.sin(t * 4.3)) if t < 3.8 else 0.0)
+    a = aiai(pose="stand", x=-0.42, yaw=0.1, props=("scarf", "card"), expression="happy", blink=0.0, blush=0.65,
+             mouth_open=(0.35 + 0.2 * abs(math.sin(t * 5.3))) if 4.0 < t < 6.6 else 0.15,
+             head_tilt=0.06 * math.sin(t * 1.3 + 0.5))
+    la = lala(pose="stand", x=0.45, yaw=-0.1, props=("card",), expression="normal", eye_size=0.92, blush=0.7,
+              blink=_nblink(t, 6), mouth_open=(0.3 + 0.25 * abs(math.sin(t * 7.3))) if 6.8 < t < 9.8 else 0.15,
+              head_tilt=-0.08, tail_wag=0.2 * math.sin(t * 1.7))
+    k = kokoron(x=1.3, z=0.05, yaw=-0.25, expression="happy", blush=0.55, mouth_open=(0.3 + 0.2 * abs(math.sin(t * 4.1))) if t > 10.0 else 0.05,
+                bob=0.01 * abs(math.sin(t * 2.9)))
+    return [r, a, la, k]
+
+
+HATSU_SHOTS = [
+    Shot("1_machiawase", 216, _h1_n_cam, _h1_n_char, HATSU_GATE, music="romance", lines=[
+        Line(None, "お正月、 初詣の 待ち合わせ……。@r", 0.0, 9.0, style="caption"),
+        Line("renren", "", 1.2, 9.0, style="pinkaura"),
+        Line("renren", "あ、 あいあい……！ 着物、 すごく 似合ってて、 可愛い……！", 0.5, 4.6),
+        Line("aiai", "えへへ、 ありがとう……。 れんれんくんも、 すごく かっこいいよ……♡", 5.0, 8.8),
+        Line("aiai", "", 5.0, 9.0, style="hearts"),
+    ]),
+    Shot("2_ranyu", 264, _h2_n_cam, _h2_n_char, HATSU_PINK, music="mischief", sfx=[(0.25, "shock", 0.6)], lines=[
+        Line(None, "pink", 0.0, 11.0, style="warm"),
+        Line(None, "gold", 0.1, 2.0, style="burst"),
+        Line("renren", "", 0.3, 2.2, style="surprise"), Line("aiai", "", 0.4, 6.0, style="sweat"),
+        Line("renren", "ラ、 ララちゃん!?", 0.4, 1.6),
+        Line("aiai", "ふふっ", 1.7, 2.4),
+        Line("lala", "ちょっと！ また 2人だけで 世界に 入っちゃって！ 初詣よ、 初詣！", 2.6, 7.0),
+        Line("kokoron", "みんなで 晴れ着、 とっても 華やかだねぇ〜", 7.3, 10.8),
+    ]),
+    Shot("3_negai", 288, _h3_n_cam, _h3_n_char, HATSU_PRAY, music="healing", sfx=[(0.6, "twinkle", 0.45)], lines=[
+        Line(None, "新年の 願い事@r", 0.0, 12.0, style="caption"),
+        Line("renren", "（今年も あいあいと たくさん 一緒に いられますように……！）", 1.0, 4.8, style="think"),
+        Line("aiai", "（れんれんくんと、 みんなが 健康で 過ごせますように♡）", 5.1, 8.6, style="think"),
+        Line("lala", "べ、 別に 欲張って ないんだから！", 8.9, 11.7),
+    ]),
+    Shot("4_omikuji", 312, _h4_n_cam, _h4_n_char, HATSU_OMI, music="sunny", sfx=[(0.2, "sparkle", 0.6)], lines=[
+        Line(None, "今年も みんなで、 笑顔 あふれる 一年に！@r", 0.0, 13.0, style="caption"),
+        Line(None, "", 0.0, 13.0, style="sparkle"),
+        Line(None, "大吉@0.3,0.8", 0.2, 13.0, style="onoma"),
+        Line(None, "小吉@0.66,0.8", 6.8, 13.0, style="onoma"),
+        Line("renren", "大吉だ！ 今年も よろしくな、 あいあい！", 0.3, 3.8),
+        Line("aiai", "うん、 よろしくね、 れんれんくん！", 4.0, 6.6),
+        Line("lala", "なによ、 私だって 次は 大吉よ！", 6.8, 9.8),
+        Line("kokoron", "のんびり いこうねぇ〜", 10.0, 12.7),
+    ]),
+]
+
+
 SCENES = {"snow": SNOW_SHOTS, "renren": RENREN_SHOTS, "renren_sheet": RENREN_SHEET,
           "aiai_sheet": AIAI_SHEET, "lala_sheet": LALA_SHEET,
           "kokoron_sheet": KOKORON_SHEET, "cast_sheet": CAST_SHEET,
           "bento": BENTO_SHOTS, "date": DATE_SHOTS, "seasons": SEASON_SHOTS, "warm": WARM_SHOTS,
           "bye": BYE_SHOTS, "push": PUSH_SHOTS,
-          "reply": REPLY_SHOTS, "sing": SING_SHOTS, "love": LOVE_SHOTS, "peek": PEEK_SHOTS, "night": NIGHT_SHOTS, "hinata": HINATA_SHOTS, "cake": CAKE_SHOTS, "fuwa": FUWA_SHOTS, "yuki": YUKI_SHOTS, "puru": PURU_SHOTS, "chika": CHIKA_SHOTS, "kotatsu": KOTA_SHOTS, "toki": TOKI_SHOTS, "tsun": TSUN_SHOTS, "xmas": XMAS_SHOTS, "seiya": SEIYA_SHOTS, "nigiyaka": NIGI_SHOTS, "hokkori": NEN_SHOTS, "toshikoshi": NYE_SHOTS}
+          "reply": REPLY_SHOTS, "sing": SING_SHOTS, "love": LOVE_SHOTS, "peek": PEEK_SHOTS, "night": NIGHT_SHOTS, "hinata": HINATA_SHOTS, "cake": CAKE_SHOTS, "fuwa": FUWA_SHOTS, "yuki": YUKI_SHOTS, "puru": PURU_SHOTS, "chika": CHIKA_SHOTS, "kotatsu": KOTA_SHOTS, "toki": TOKI_SHOTS, "tsun": TSUN_SHOTS, "xmas": XMAS_SHOTS, "seiya": SEIYA_SHOTS, "nigiyaka": NIGI_SHOTS, "hokkori": NEN_SHOTS, "toshikoshi": NYE_SHOTS, "hatsumode": HATSU_SHOTS}
 
 
 # 作品ごとのBGM（曲調, シード）。曲調の一覧は `python music.py`
 SCENE_MUSIC = {"snow": ("snow", 1), "renren": ("sunny", 1), "bento": ("kitchen", 1),
-               "date": ("romance", 1), "seasons": ("sunny", 1), "warm": ("snow", 2), "bye": ("romance", 2), "push": ("mischief", 2), "reply": ("lullaby", 1), "sing": ("snow", 3), "love": ("romance", 3), "peek": ("kitchen", 3), "night": ("lullaby", 2), "hinata": ("healing", 3), "cake": ("kitchen", 4), "fuwa": ("healing", 4), "yuki": ("sunny", 4), "puru": ("healing", 5), "chika": ("romance", 5), "kotatsu": ("healing", 6), "toki": ("healing", 7), "tsun": ("mischief", 6), "xmas": ("snow", 8), "seiya": ("romance", 9), "nigiyaka": ("snow", 9), "hokkori": ("healing", 9), "toshikoshi": ("sunny", 9)}
+               "date": ("romance", 1), "seasons": ("sunny", 1), "warm": ("snow", 2), "bye": ("romance", 2), "push": ("mischief", 2), "reply": ("lullaby", 1), "sing": ("snow", 3), "love": ("romance", 3), "peek": ("kitchen", 3), "night": ("lullaby", 2), "hinata": ("healing", 3), "cake": ("kitchen", 4), "fuwa": ("healing", 4), "yuki": ("sunny", 4), "puru": ("healing", 5), "chika": ("romance", 5), "kotatsu": ("healing", 6), "toki": ("healing", 7), "tsun": ("mischief", 6), "xmas": ("snow", 8), "seiya": ("romance", 9), "nigiyaka": ("snow", 9), "hokkori": ("healing", 9), "toshikoshi": ("sunny", 9), "hatsumode": ("romance", 10)}
 CURRENT = "snow"
 
 
