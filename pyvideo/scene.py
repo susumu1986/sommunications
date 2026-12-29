@@ -345,6 +345,18 @@ def kokoron(**kw):
     return Character(**base)
 
 
+def shumu(**kw):
+    """人間の男の子 しゅむくんの標準設定。立ち姿・やさしいほほえみ・カメラ側(+Z)向き。"""
+    base = dict(kind="shumu", radius=0.5, x=0.0, z=0.0, yaw=0.0, pose="stand")
+    base.update(kw)
+    return Character(**base)
+
+
+def _with_shumu(u):
+    return [renren(x=-1.15, yaw=0.3, pose="stand"), shumu(x=-0.38, yaw=0.1, expression="happy", mouth_open=0.6),
+            aiai(x=0.38, z=-0.1, yaw=-0.1), kokoron(x=1.15, yaw=-0.35, expression="happy")]
+
+
 def _quartet(u):
     return [renren(x=-1.15, yaw=0.3), aiai(x=-0.38, z=-0.15),
             lala(x=0.38, z=-0.1, yaw=-0.2, tail_wag=0.5), kokoron(x=1.15, yaw=-0.35, expression="happy")]
@@ -398,6 +410,17 @@ KOKORON_SHEET = [
     _sheet("waddle", 0.6, kokoron, walk_phase=1.2, head_tilt=0.12, expression="happy"),
     Shot("all", 1, lambda u: Camera((0.0, 0.85, 6.2), (0, 0.6, 0), 34), _quartet, STUDIO),
 ]
+
+SHUMU_SHEET = [
+    _sheet("front", 0.0, shumu, ty=0.7), _sheet("3/4", 0.7, shumu, ty=0.7), _sheet("side", 1.57, shumu, ty=0.7),
+    _sheet("back", 3.14, shumu, ty=0.7),
+    _sheet("smile", 0.25, shumu, ty=0.7, expression="happy", mouth_open=0.7),
+    _sheet("talk", 0.35, shumu, ty=0.7, mouth_open=0.9, arm_raise=1.0),
+    _sheet("walk", 0.6, shumu, ty=0.7, walk_phase=1.3),
+    _sheet("sit", 0.4, shumu, ty=0.6, pose="sit"),
+    Shot("with_cast", 1, lambda u: Camera((0.0, 0.85, 6.2), (0, 0.62, 0), 34), _with_shumu, STUDIO),
+]
+
 
 def _lineup(u):
     return [renren(x=-1.15, yaw=0.25, expression="happy", mouth_open=0.8, tail_wag=0.5),
@@ -3976,7 +3999,7 @@ HATSU_SHOTS = [
 
 SCENES = {"snow": SNOW_SHOTS, "renren": RENREN_SHOTS, "renren_sheet": RENREN_SHEET,
           "aiai_sheet": AIAI_SHEET, "lala_sheet": LALA_SHEET,
-          "kokoron_sheet": KOKORON_SHEET, "cast_sheet": CAST_SHEET,
+          "kokoron_sheet": KOKORON_SHEET, "shumu_sheet": SHUMU_SHEET, "cast_sheet": CAST_SHEET,
           "bento": BENTO_SHOTS, "date": DATE_SHOTS, "seasons": SEASON_SHOTS, "warm": WARM_SHOTS,
           "bye": BYE_SHOTS, "push": PUSH_SHOTS,
           "reply": REPLY_SHOTS, "sing": SING_SHOTS, "love": LOVE_SHOTS, "peek": PEEK_SHOTS, "night": NIGHT_SHOTS, "hinata": HINATA_SHOTS, "cake": CAKE_SHOTS, "fuwa": FUWA_SHOTS, "yuki": YUKI_SHOTS, "puru": PURU_SHOTS, "chika": CHIKA_SHOTS, "kotatsu": KOTA_SHOTS, "toki": TOKI_SHOTS, "tsun": TSUN_SHOTS, "xmas": XMAS_SHOTS, "seiya": SEIYA_SHOTS, "nigiyaka": NIGI_SHOTS, "hokkori": NEN_SHOTS, "toshikoshi": NYE_SHOTS, "hatsumode": HATSU_SHOTS}

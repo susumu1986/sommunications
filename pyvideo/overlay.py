@@ -35,6 +35,7 @@ SPEAKERS = {
     "aiai":    dict(name="あいあい",  col=(222, 96, 140), head=0.80),
     "lala":    dict(name="ララ",      col=(150, 70, 170), head=0.72, head_stand=0.9),
     "kokoron": dict(name="こころん",  col=(60, 86, 140),  head=0.80),
+    "shumu":   dict(name="しゅむ",    col=(190, 40, 40),  head=0.85),
     "narrator": dict(name="ナレーション", col=(150, 110, 60), head=0.8),
 }
 INK = (86, 52, 36)          # キャラの輪郭線と同じこげ茶
