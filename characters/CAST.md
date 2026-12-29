@@ -1,6 +1,6 @@
 # Character relationships and story notes (from 11 four-panel comics)
 
-> VOICEVOX の声：れんれん=白上虎太郎（ふつう）／あいあい=雨晴はう／ララ=もち子さん（セクシー／あん子）／こころん=猫使ビィ（おちつき）。変えるときは `voice.py` の VOICES。
+> VOICEVOX の声：れんれん=白上虎太郎（ふつう）／あいあい=雨晴はう／ララ=もち子さん（セクシー／あん子）／こころん=猫使ビィ（おちつき）／しゅむ=玄野武宏（ノーマル）。変えるときは `voice.py` の VOICES。
 
 The four characters share one world. Before making a new short, check how each one talks and behaves here.
 
@@ -11,6 +11,7 @@ The four characters share one world. Before making a new short, check how each o
 | **Aiai-chan** | **Cute** | **Loves housework and cooking. Has feelings for Renren-kun** |
 | **Lala-chan** | **Sexy big-sister voice** | **Amused by the romance between Renren-kun and Aiai-chan** and enjoys stirring it up |
 | **Kokoron-kun** | **Gentle and heartwarming** | **A soothing presence: just being near him warms your heart** |
+| **Shumu-kun** (human boy) | **Bright and kind** | **Cheerful and gentle; friendly with everyone** (relationships not set yet — ask the user before inventing any) |
 
 The core of every story: Renren-kun and Aiai-chan like each other, but he's bad at romance, so it never moves forward. Lala-chan watches with amusement and stirs things up, and Kokoron-kun keeps everyone calm and warm.
 
