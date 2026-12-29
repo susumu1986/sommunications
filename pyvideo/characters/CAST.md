@@ -11,7 +11,7 @@ The four characters share one world. Before making a new short, check how each o
 | **Aiai-chan** | **Cute** | **Loves housework and cooking. Has feelings for Renren-kun** |
 | **Lala-chan** | **Sexy big-sister voice** | **Amused by the romance between Renren-kun and Aiai-chan** and enjoys stirring it up |
 | **Kokoron-kun** | **Gentle and heartwarming** | **A soothing presence: just being near him warms your heart** |
-| **Shumu-kun** (human boy) | **Bright and kind** | **Cheerful and gentle; friendly with everyone. Renren-kun's best friend** (calls him 「れんれん」; cheers him on and backs him up, including with Aiai-chan). Other relationships not set yet — ask the user before inventing any |
+| **Shumu-kun** (human boy) | **Bright and kind** | **Cheerful and gentle; friendly with everyone. Renren-kun's best friend** (calls him 「れんれん」; cheers him on and backs him up, including with Aiai-chan). **Friends with Aiai-chan** (calls her 「あいあいちゃん」). Relationships with Lala-chan and Kokoron-kun not set yet — ask the user before inventing any |
 
 The core of every story: Renren-kun and Aiai-chan like each other, but he's bad at romance, so it never moves forward. Lala-chan watches with amusement and stirs things up, and Kokoron-kun keeps everyone calm and warm.
 
