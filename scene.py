@@ -3997,9 +3997,154 @@ HATSU_SHOTS = [
 ]
 
 
+# ---------------------------------------------------------------- 親友（しゅむくん × れんれんくん）
+
+WOODB = (0.6, 0.4, 0.25)
+
+
+def _park_bench(x=0.0, z=0.0):
+    return [((x, 0.3, z), (1.08, 0.03, 0.2), WOODB, 0.015),
+            ((x, 0.62, z - 0.19), (1.08, 0.13, 0.025), WOODB, 0.015),
+            ((x - 0.95, 0.15, z), (0.03, 0.15, 0.18), (0.25, 0.25, 0.28), 0.01),
+            ((x + 0.95, 0.15, z), (0.03, 0.15, 0.18), (0.25, 0.25, 0.28), 0.01),
+            ((x, 0.345, z + 0.02), (1.06, 0.012, 0.17), SNOWW, 0.01)]   # 座面の うっすら雪（あとで人の所は見えない）
+
+
+def _park_lamp(x, z):
+    return [((x, 0.9, z), (0.035, 0.9, 0), (0.22, 0.24, 0.28), 0.0, False, "cyl"),
+            ((x, 1.86, z), (0.11, 0.11, 0.11), (1.0, 0.92, 0.7), 0.0, True, "ball")]
+
+
+SHIN_PARK = _snowlook((0.5, 0.7, 0.95), (0.86, 0.92, 0.98), boxes=_park_lamp(-1.9, -1.4) + _park_lamp(3.2, -2.2), snow=900, ambience="quiet")
+SHIN_PARK.toon = 1.0
+SHIN_PARK.fog_density = 0.012
+SHIN_BENCH = _snowlook((0.5, 0.7, 0.95), (0.86, 0.92, 0.98), boxes=_park_bench(0.0, 0.0) + _park_lamp(-1.7, -1.3),
+                       snow=700, ambience="quiet")
+SHIN_BENCH.toon = 1.0
+SHIN_BENCH.fog_density = 0.012
+SHIN_DUSK = _snowlook((0.34, 0.36, 0.62), (1.0, 0.72, 0.52), sun_col=(1.0, 0.76, 0.58),
+                      boxes=_park_lamp(-2.2, -1.6) + _park_lamp(2.6, -2.4), snow=500, ambience="quiet")
+SHIN_DUSK.toon = 1.0
+SHIN_DUSK.fog_density = 0.016
+SHIN_DUSK.sun_dir = (-0.6, 0.22, -0.7)
+
+
+def _s1_cam(u):
+    t = u * 259 / FPS
+    e = smooth(u)
+    return _hand_cam((lerp(0.25, 0.05, e), 1.15, lerp(4.0, 3.7, e)), (0.05, 0.8, 0.0), 40, t)
+
+
+def _s1_char(u):
+    t = u * 259 / FPS
+    arrive = smooth(min(t / 1.8, 1.0))
+    walking = t < 1.8
+    sx = lerp(1.9, 0.55, arrive)
+    wave = 0.06 * math.sin(t * 9.0)
+    s_hands = ((0.12, 0.46, 0.24), (-0.56, 0.95 + wave, 0.2)) if t < 5.0 else ((0.12, 0.46, 0.24), (-0.12, 0.46, 0.24))
+    sh = shumu(x=sx, z=0.05, yaw=lerp(-1.2, -0.42, arrive), walk_phase=t * 7.0 if walking else 0.0,
+               expression="happy" if 1.6 < t < 2.4 else "normal", blink=_nblink(t, 2), mouth_open=0.12,
+               hands=s_hands, head_tilt=0.06 * math.sin(t * 0.9) + (0.08 if t > 5.4 else 0.0),
+               bob=0.015 * abs(math.sin(t * 7.0)) if walking else 0.0)
+    seen = t > 1.0
+    r = renren(pose="stand", x=-0.55, yaw=lerp(0.1, 0.45, smooth(min(max(t - 0.6, 0) / 0.8, 1))),
+               expression="happy" if 5.4 < t < 6.2 or t > 9.4 else "normal", blink=_nblink(t, 5),
+               eye_size=1.1 if seen and t < 2.4 else 1.0, mouth_open=0.15,
+               arm_raise=0.6 if t > 5.4 else 0.0, tail_wag=(0.9 if seen else 0.2) * math.sin(t * 6.6),
+               head_tilt=0.05 * math.sin(t * 1.1 + 0.4))
+    return [r, sh]
+
+
+def _s2_cam(u):
+    t = u * 365 / FPS
+    e = smooth(u)
+    return _hand_cam((lerp(0.1, -0.05, e), 1.05, lerp(3.55, 3.3, e)), (0.0, 0.72, 0.0), 40, t, 0.8)
+
+
+def _s2_char(u):
+    t = u * 365 / FPS
+    shy = key(t, [(0.0, 0.2), (1.2, 1.0), (7.6, 1.0), (9.0, 0.6)])
+    r = renren(x=-0.56, z=0.03, yaw=0.15, pose="sit", bob=0.31, expression="normal", blink=_nblink(t, 3),
+               blush=lerp(0.3, 0.8, shy), ear_droop=0.35 * shy, look_up=-0.35 * shy, mouth_open=0.1,
+               hands=((0.06, 0.3, 0.26), (-0.06, 0.3, 0.26)), head_tilt=-0.04 * shy,
+               tail_wag=0.15 * math.sin(t * 2.3))
+    soft = t > 8.0
+    sh = shumu(x=0.56, z=0.03, yaw=-0.3, pose="sit", bob=0.31, expression="happy" if t > 13.8 else "normal",
+               blink=_nblink(t, 6), mouth_open=0.1, head_tilt=(0.12 if soft else 0.04) + 0.03 * math.sin(t * 0.8),
+               hands=((0.1, 0.26, 0.24), (-0.1, 0.26, 0.24)))
+    return [r, sh]
+
+
+def _s3_cam(u):
+    t = u * 245 / FPS
+    e = smooth(u)
+    return _hand_cam((lerp(-0.05, 0.1, e), 1.05, lerp(3.4, 3.15, e)), (0.0, 0.74, 0.0), 40, t, 1.1)
+
+
+def _s3_char(u):
+    t = u * 245 / FPS
+    pump = key(t, [(0.0, 0.0), (0.5, 1.0), (5.8, 1.0), (6.6, 0.3)])
+    sh = shumu(x=0.56, z=0.03, yaw=-0.32, pose="sit", bob=0.31 + 0.02 * pump, expression="normal" if t < 5.9 else "happy",
+               blink=_nblink(t, 4), mouth_open=0.12, eye_size=1.05,
+               hands=((lerp(0.1, 0.2, pump), lerp(0.26, 0.62, pump), 0.24), (-0.1, 0.3, 0.26)),
+               head_tilt=-0.05 * pump + 0.03 * math.sin(t * 1.4))
+    lift = key(t, [(0.0, 0.0), (3.5, 0.2), (6.2, 1.0)])
+    r = renren(x=-0.56, z=0.03, yaw=0.25, pose="sit", bob=0.31, expression="happy" if t > 9.0 else "normal",
+               blink=_nblink(t, 1), blush=0.5, eye_size=lerp(1.0, 1.18, lift), look_up=lerp(-0.3, 0.1, lift),
+               ear_droop=lerp(0.35, 0.0, lift), mouth_open=0.12,
+               hands=((lerp(0.06, 0.1, lift), lerp(0.3, 0.45, lift), 0.27), (lerp(-0.06, -0.1, lift), lerp(0.3, 0.45, lift), 0.27)),
+               tail_wag=lerp(0.1, 0.9, lift) * math.sin(t * 6.8))
+    return [r, sh]
+
+
+def _s4_cam(u):
+    t = u * 276 / FPS
+    cx = -0.4 + 0.1 * t
+    return _hand_cam((cx + 0.2, 1.2, 3.9), (cx, 0.8, 0.0), 40, t, 0.7)
+
+
+def _s4_char(u):
+    t = u * 276 / FPS
+    cx = -0.4 + 0.1 * t
+    ph = t * 6.0
+    r = renren(pose="stand", x=cx - 0.5, yaw=0.6, walk_phase=ph, head_turn=-0.2, expression="happy" if t < 6.4 else "normal",
+               blink=_nblink(t, 2) if t >= 6.4 else 0.0, mouth_open=0.15, blush=0.35, tail_wag=0.8 * math.sin(t * 6.3),
+               bob=0.012 * abs(math.sin(ph)))
+    sh = shumu(x=cx + 0.5, yaw=0.6, walk_phase=ph + 1.6, head_turn=-0.85, expression="happy" if t > 6.4 else "normal",
+               blink=_nblink(t, 5), mouth_open=0.12, bob=0.012 * abs(math.sin(ph + 1.6)),
+               head_tilt=0.05 * math.sin(t * 1.2))
+    return [r, sh]
+
+
+SHIN_SHOTS = [
+    Shot("1_aisatsu", 259, _s1_cam, _s1_char, SHIN_PARK, music="sunny", lines=[
+        Line(None, "冬休みの 公園@r", 0.0, 10.8, style="caption"),
+        Line("shumu", "れんれん、 おまたせ！ 寒く なかった？", 1.6, 5.2),
+        Line("renren", "しゅむ！ ぜんぜん 平気だよ！ 来てくれて ありがとう！", 5.4, 10.4),
+    ]),
+    Shot("2_soudan", 365, _s2_cam, _s2_char, SHIN_BENCH, music="flustered", lines=[
+        Line(None, "ちょっとした 相談@r", 0.0, 15.2, style="caption"),
+        Line("renren", "", 0.8, 7.6, style="sweat"),
+        Line("renren", "じつは…… あいあいに、 いつも ありがとうって 伝えたいんだけど…… なかなか 言えなくて……", 0.5, 7.8),
+        Line("shumu", "そっか。 れんれんは、 あいあいちゃんの こと、 すごく 大切に 思ってるんだね。", 8.0, 14.8),
+    ]),
+    Shot("3_ouen", 245, _s3_cam, _s3_char, SHIN_BENCH, music="sunny", sfx=[(0.45, "sparkle", 0.5)], lines=[
+        Line(None, "", 0.4, 6.0, style="sparkle"),
+        Line("shumu", "大丈夫！ れんれんの まっすぐな 気持ちは、 ちゃんと 伝わるよ！", 0.4, 6.1),
+        Line("renren", "……うん！ ぼく、 がんばって みる！", 6.3, 10.0),
+        Line("renren", "", 6.4, 10.2, style="glow"),
+    ]),
+    Shot("4_yuuyake", 276, _s4_cam, _s4_char, SHIN_DUSK, music="romance", lines=[
+        Line(None, "親友って、 いいね。@r", 0.0, 11.5, style="caption"),
+        Line("renren", "しゅむ、 ありがとう！ やっぱり しゅむは 最高の 親友だよ！", 0.5, 6.4),
+        Line("shumu", "えへへ、 ぼくもだよ！ いつでも 応援してるからね！", 6.6, 10.8),
+    ]),
+]
+
+
 SCENES = {"snow": SNOW_SHOTS, "renren": RENREN_SHOTS, "renren_sheet": RENREN_SHEET,
           "aiai_sheet": AIAI_SHEET, "lala_sheet": LALA_SHEET,
-          "kokoron_sheet": KOKORON_SHEET, "shumu_sheet": SHUMU_SHEET, "cast_sheet": CAST_SHEET,
+          "kokoron_sheet": KOKORON_SHEET, "shumu_sheet": SHUMU_SHEET, "shinyu": SHIN_SHOTS, "cast_sheet": CAST_SHEET,
           "bento": BENTO_SHOTS, "date": DATE_SHOTS, "seasons": SEASON_SHOTS, "warm": WARM_SHOTS,
           "bye": BYE_SHOTS, "push": PUSH_SHOTS,
           "reply": REPLY_SHOTS, "sing": SING_SHOTS, "love": LOVE_SHOTS, "peek": PEEK_SHOTS, "night": NIGHT_SHOTS, "hinata": HINATA_SHOTS, "cake": CAKE_SHOTS, "fuwa": FUWA_SHOTS, "yuki": YUKI_SHOTS, "puru": PURU_SHOTS, "chika": CHIKA_SHOTS, "kotatsu": KOTA_SHOTS, "toki": TOKI_SHOTS, "tsun": TSUN_SHOTS, "xmas": XMAS_SHOTS, "seiya": SEIYA_SHOTS, "nigiyaka": NIGI_SHOTS, "hokkori": NEN_SHOTS, "toshikoshi": NYE_SHOTS, "hatsumode": HATSU_SHOTS}
@@ -4007,7 +4152,7 @@ SCENES = {"snow": SNOW_SHOTS, "renren": RENREN_SHOTS, "renren_sheet": RENREN_SHE
 
 # 作品ごとのBGM（曲調, シード）。曲調の一覧は `python music.py`
 SCENE_MUSIC = {"snow": ("snow", 1), "renren": ("sunny", 1), "bento": ("kitchen", 1),
-               "date": ("romance", 1), "seasons": ("sunny", 1), "warm": ("snow", 2), "bye": ("romance", 2), "push": ("mischief", 2), "reply": ("lullaby", 1), "sing": ("snow", 3), "love": ("romance", 3), "peek": ("kitchen", 3), "night": ("lullaby", 2), "hinata": ("healing", 3), "cake": ("kitchen", 4), "fuwa": ("healing", 4), "yuki": ("sunny", 4), "puru": ("healing", 5), "chika": ("romance", 5), "kotatsu": ("healing", 6), "toki": ("healing", 7), "tsun": ("mischief", 6), "xmas": ("snow", 8), "seiya": ("romance", 9), "nigiyaka": ("snow", 9), "hokkori": ("healing", 9), "toshikoshi": ("sunny", 9), "hatsumode": ("romance", 10)}
+               "date": ("romance", 1), "seasons": ("sunny", 1), "warm": ("snow", 2), "bye": ("romance", 2), "push": ("mischief", 2), "reply": ("lullaby", 1), "sing": ("snow", 3), "love": ("romance", 3), "peek": ("kitchen", 3), "night": ("lullaby", 2), "hinata": ("healing", 3), "cake": ("kitchen", 4), "fuwa": ("healing", 4), "yuki": ("sunny", 4), "puru": ("healing", 5), "chika": ("romance", 5), "kotatsu": ("healing", 6), "toki": ("healing", 7), "tsun": ("mischief", 6), "xmas": ("snow", 8), "seiya": ("romance", 9), "nigiyaka": ("snow", 9), "hokkori": ("healing", 9), "toshikoshi": ("sunny", 9), "hatsumode": ("romance", 10), "shinyu": ("sunny", 11)}
 CURRENT = "snow"
 
 
