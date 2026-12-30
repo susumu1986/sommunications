@@ -36,6 +36,8 @@ HEAD_PIVOT = (0.0, 0.46, 0.0)
 SANTA, TRIM, MUFFLER = 37, 38, 39      # 小物：サンタ帽（props "santa_hat"）・マフラー（props "scarf"）
 SANTA_COL = np.array((0.82, 0.08, 0.14), F)
 MUFFLER_COL = np.array((0.95, 0.45, 0.6), F)
+APRON = 92                              # エプロン（props "apron"）
+APRON_COL = np.array((1.0, 0.82, 0.86), F)
 POM_R = 0.085
 
 
@@ -120,6 +122,8 @@ class Aiai(Renren):
             extra += (SANTA, TRIM)
         if "scarf" in c.props:
             extra += (MUFFLER,)
+        if "apron" in c.props:
+            extra += (APRON,)
         if extra:
             self.mats = self.outline_mats = tuple(self.mats) + extra
 
@@ -136,6 +140,13 @@ class Aiai(Renren):
             ring = np.sqrt((np.sqrt(v[:, 0] ** 2 + (v[:, 2] * 1.05) ** 2) - 0.19) ** 2 + (v[:, 1] * 1.3) ** 2) - 0.055
             tail, _ = round_cone(q, (0.1, self.L["head_off"] + 0.43, 0.16), (0.15, self.L["head_off"] + 0.25, 0.2), 0.045, 0.04)
             out.append((smin(ring, tail, 0.03), MUFFLER))
+        if "apron" in self.c.props:       # 体の前をおおうエプロン（胸あて＋すそ）
+            bc, br = self.L["body"]
+            bc = np.array(bc, F)
+            d = ellipsoid(q, tuple(bc), (br[0] + 0.018, br[1] + 0.02, br[2] + 0.018))
+            d = np.maximum(d, (bc[2] + 0.04) - q[:, 2])                    # 前側だけ
+            d = np.maximum(d, q[:, 1] - (bc[1] + 0.6 * br[1]))              # 胸の高さまで
+            out.append((d, APRON))
         return out
 
     def head_local(self, q):
@@ -286,6 +297,13 @@ class Aiai(Renren):
         col[mat == SANTA] = SANTA_COL
         col[mat == TRIM] = self.WHITE
         col[mat == MUFFLER] = MUFFLER_COL
+        if "apron" in self.c.props:
+            isA = mat == APRON
+            col[isA] = APRON_COL
+            bc, br = self.L["body"]
+            hem = q[:, 1] < bc[1] - 0.62 * br[1]                             # すその白いフリル
+            dots = (np.sin(q[:, 0] * 70) * np.sin(q[:, 1] * 70)) > 0.75        # 白い水玉
+            col[isA & (hem | dots)] = self.WHITE
         col[mat == HEART] = HEART_COL
         self.paint_phone(q, mat, col)
         self.paint_winter(q, mat, col)
