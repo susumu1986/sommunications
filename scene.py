@@ -4142,17 +4142,198 @@ SHIN_SHOTS = [
 ]
 
 
+# ---------------------------------------------------------------- 四コマ「ありがとうの気持ち」（れんれんくん × あいあいちゃん、しゅむくん）
+# 勇気をふりしぼる → 噛んで「とうもろこし」 → 深呼吸して言い直す → あいあいちゃんうるっ、しゅむくんこっそりガッツポーズ
+
+ARI_WALL = (1.0, 0.9, 0.76)
+ARI_WOOD = (0.86, 0.66, 0.44)
+ARI_TOP = (0.96, 0.95, 0.92)
+
+
+def _ari_kitchen(island=True):
+    b = [((0.7, 0.42, -0.95), (1.25, 0.42, 0.25), ARI_WOOD, 0.02),                 # 流し台（下の戸棚）
+         ((0.7, 0.86, -0.95), (1.28, 0.03, 0.28), ARI_TOP, 0.01),                  # 天板
+         ((0.7, 0.86, -0.66), (0.5, 0.015, 0.005), (0.72, 0.52, 0.34), 0.0),
+         ((0.35, 0.4, -0.695), (0.012, 0.3, 0.005), (0.72, 0.52, 0.34), 0.0),       # 戸棚の線
+         ((1.05, 0.4, -0.695), (0.012, 0.3, 0.005), (0.72, 0.52, 0.34), 0.0),
+         ((0.2, 0.55, -0.69), (0.05, 0.012, 0.01), (0.55, 0.42, 0.3), 0.005),       # 取っ手
+         ((0.5, 0.55, -0.69), (0.05, 0.012, 0.01), (0.55, 0.42, 0.3), 0.005),
+         ((0.9, 0.55, -0.69), (0.05, 0.012, 0.01), (0.55, 0.42, 0.3), 0.005),
+         ((1.2, 0.55, -0.69), (0.05, 0.012, 0.01), (0.55, 0.42, 0.3), 0.005),
+         ((0.7, 1.95, -1.05), (1.2, 0.32, 0.15), ARI_WOOD, 0.02),                   # 吊り戸棚
+         ((0.7, 1.95, -0.895), (0.012, 0.28, 0.005), (0.72, 0.52, 0.34), 0.0),
+         ((1.25, 1.05, -1.05), (0.035, 0.17, 0), (0.75, 0.77, 0.8), 0.005, False, "cyl"),   # 蛇口
+         ((1.25, 1.2, -0.97), (0.03, 0.03, 0.09), (0.75, 0.77, 0.8), 0.01),
+         ((-0.1, 0.93, -1.0), (0.09, 0.07, 0.09), (0.95, 0.55, 0.45), 0.03, False, "ball"),  # 赤いやかん
+         ((0.25, 0.94, -1.0), (0.07, 0.08, 0), (0.6, 0.78, 0.6), 0.01, False, "cyl"),       # 調味料のびん
+         ((0.38, 0.93, -1.0), (0.05, 0.07, 0), (1.0, 0.88, 0.55), 0.01, False, "cyl"),
+         ((-1.55, 0.9, -0.6), (0.34, 0.9, 0.32), (0.96, 0.96, 0.94), 0.05),          # 冷蔵庫
+         ((-1.55, 1.15, -0.275), (0.33, 0.006, 0.005), (0.75, 0.75, 0.75), 0.0),
+         ((-1.3, 1.45, -0.27), (0.012, 0.18, 0.012), (0.7, 0.7, 0.72), 0.005),
+         ((-1.3, 0.85, -0.27), (0.012, 0.18, 0.012), (0.7, 0.7, 0.72), 0.005),
+         ((-1.55, 1.6, -0.27), (0.06, 0.05, 0.004), (1.0, 0.72, 0.75), 0.01),        # マグネットのメモ
+         ]
+    b += list(_sun_window(-0.5, (0.98, 0.78, 0.6), glass=(1.0, 0.74, 0.52)))
+    if island:   # 手前の作業台と、洗っているお弁当箱
+        b += [((0.55, 0.27, 0.12), (0.55, 0.27, 0.2), ARI_WOOD, 0.02),
+              ((0.55, 0.56, 0.12), (0.58, 0.025, 0.23), ARI_TOP, 0.01),
+              ((0.55, 0.62, 0.08), (0.12, 0.04, 0.08), (1.0, 0.62, 0.7), 0.02),     # ピンクのお弁当箱
+              ((0.9, 0.6, 0.12), (0.1, 0.02, 0.07), (0.62, 0.78, 0.95), 0.015),     # 水切りかご
+              ((0.47, 0.69, 0.06), (0.035, 0.03, 0.035), (1, 1, 1), 0.0, False, "ball"),   # あわ
+              ((0.62, 0.7, 0.1), (0.028, 0.025, 0.028), (1, 1, 1), 0.0, False, "ball"),
+              ((0.56, 0.72, 0.02), (0.022, 0.02, 0.022), (1, 1, 1), 0.0, False, "ball")]
+    return tuple(b)
+
+
+def _ari_look(island=True, wall=ARI_WALL):
+    L = _room_look(wall, _ari_kitchen(island))
+    L.sun_dir = (-0.6, 0.35, 0.7)
+    L.sun_col = (1.25, 1.0, 0.78)
+    L.toon = 1.0
+    return L
+
+
+ARI_K1 = _ari_look(True)
+ARI_K2 = _ari_look(False)
+ARI_K3 = _ari_look(False, (1.0, 0.84, 0.66))
+ARI_K4 = _ari_look(False, (1.0, 0.86, 0.86))
+
+
+def _a1_cam(u):
+    t = u * 240 / FPS
+    e = smooth(u)
+    return _hand_cam((lerp(-0.1, -0.25, e), 1.2, lerp(3.9, 3.6, e)), (-0.25, 0.72, -0.3), 42, t)
+
+
+def _a1_char(u):
+    t = u * 240 / FPS
+    scrub = math.sin(t * 5.3) * 0.03 + math.sin(t * 2.1) * 0.01
+    a = aiai(x=0.55, z=-0.3, pose="stand", yaw=-0.12, props=("apron",), expression="happy" if 3.0 < t < 6.5 else "normal",
+             blink=_nblink(t, 3), look_up=-0.35, head_tilt=0.08 * math.sin(t * 1.3) + 0.06, mouth_open=0.0,
+             hands=((0.1 + scrub, 0.58, 0.36), (-0.12 - scrub * 0.5, 0.58, 0.34)), tail_wag=0.3 * math.sin(t * 2.6))
+    peek = key(t, [(0.0, 0.0), (0.9, 1.0), (7.2, 1.0), (8.0, 0.55)])
+    r = renren(x=lerp(-1.32, -1.06, peek), z=-0.55, pose="stand", yaw=0.75, lean=0.12 * peek, blink=_nblink(t, 1),
+               blush=0.55, eye_size=1.05, ear_droop=0.15 + 0.1 * math.sin(t * 0.7), mouth_open=0.0,
+               head_tilt=-0.08 + 0.03 * math.sin(t * 2.2), hands=((0.16, 0.5, 0.25), (-0.14, 0.45, 0.24)),
+               tail_wag=0.25 * math.sin(t * 9))
+    return [r, a]
+
+
+def _a2_cam(u):
+    t = u * 300 / FPS
+    e = smooth(u)
+    shake = 0.03 * math.sin(t * 40) * max(0.0, 1 - abs(t - 6.6) / 0.35)   # 「とうもろこし」でガクッ
+    c = _hand_cam((lerp(0.1, 0.0, e), 1.1 + shake, lerp(3.4, 3.1, e)), (0.0, 0.72, -0.2), 40, t)
+    return c
+
+
+def _a2_char(u):
+    t = u * 300 / FPS
+    run = smooth(min(t / 0.55, 1.0))
+    rx = lerp(-1.5, -0.48, run)
+    stop = 0.03 * math.sin(max(t - 0.55, 0) * 14) * math.exp(-max(t - 0.55, 0) * 5)   # とまったときの反動
+    flub = t > 6.3
+    r = renren(x=rx + stop, z=-0.2, pose="stand", yaw=0.55, walk_phase=t * 12 if t < 0.55 else 0.0,
+               blush=1.0, eye_size=1.15 if not flub else 1.0, blink=_nblink(t, 4) if not flub else 0.0,
+               ear_droop=0.0 if not flub else key(t, [(6.3, 0.0), (6.8, 0.6)]),
+               hands=((0.24, 0.62, 0.22), (-0.2, 0.5, 0.26)) if not flub else ((0.12, 0.62, 0.3), (-0.12, 0.62, 0.3)),
+               head_tilt=(0.04 * math.sin(t * 11) if not flub else -0.12), tail_wag=0.9 * math.sin(t * 15) if not flub else 0.1,
+               bob=0.04 * abs(math.sin(t * 12)) if t < 0.55 else 0.0)
+    turn = smooth(min(max(t - 0.3, 0) / 0.5, 1.0))
+    puzzled = t > 7.0
+    a = aiai(x=0.5, z=-0.2, pose="stand", yaw=lerp(0.1, -0.5, turn), props=("apron",), blink=_nblink(t, 6),
+             eye_size=lerp(1.0, 1.12, turn), mouth_open=0.0, blush=0.35,
+             head_tilt=key(t, [(0.0, 0.0), (7.0, 0.0), (7.5, 0.22)]) + 0.02 * math.sin(t * 1.7),
+             hands=((0.08, 0.42, 0.3), (-0.08, 0.42, 0.3)) if not puzzled else ((0.16, 0.56, 0.3), (-0.08, 0.4, 0.3)),
+             tail_wag=0.2 * math.sin(t * 2))
+    return [r, a]
+
+
+def _a3_cam(u):
+    t = u * 300 / FPS
+    e = smooth(u)
+    return _hand_cam((lerp(-0.2, -0.1, e), 1.05, lerp(3.1, 2.8, e)), (-0.02, 0.74, -0.2), 38, t, 0.6)
+
+
+def _a3_char(u):
+    t = u * 300 / FPS
+    breath = key(t, [(0.0, 0.0), (0.6, 1.0), (1.4, 1.0), (2.0, 0.0)])     # すーっ……はーっ
+    calm = smooth(min(max(t - 1.8, 0) / 0.8, 1.0))
+    r = renren(x=-0.42, z=-0.2, pose="stand", yaw=0.5, squash=1.0 + 0.04 * breath, blink=0.0 if t < 2.0 else _nblink(t, 2),
+               blush=lerp(0.9, 0.6, calm), eye_size=lerp(1.0, 1.08, calm), ear_droop=0.0,
+               expression="happy" if t > 10.5 else "normal", look_up=0.05 * breath,
+               hands=((0.06, 0.4, 0.3), (-0.06, 0.4, 0.3)) if t > 2.0 else ((0.2, 0.32, 0.2), (-0.2, 0.32, 0.2)),
+               head_tilt=0.03 * math.sin(t * 0.9), tail_wag=lerp(0.05, 0.35, calm) * math.sin(t * 3.4))
+    a = aiai(x=0.45, z=-0.2, pose="stand", yaw=-0.5, props=("apron",), blink=_nblink(t, 5),
+             eye_size=lerp(1.0, 1.15, smooth(min(max(t - 3.0, 0) / 2.0, 1.0))), mouth_open=0.0,
+             blush=key(t, [(0.0, 0.3), (4.0, 0.3), (8.0, 0.85)]),
+             hands=((0.07, 0.4, 0.3), (-0.07, 0.4, 0.3)), head_tilt=0.06 * math.sin(t * 0.8) + 0.04)
+    return [r, a]
+
+
+def _a4_cam(u):
+    t = u * 330 / FPS
+    e = smooth(u)
+    return _hand_cam((lerp(0.15, 0.3, e), 1.15, lerp(3.7, 3.95, e)), (0.25, 0.75, -0.35), 42, t)
+
+
+def _a4_char(u):
+    t = u * 330 / FPS
+    a = aiai(x=0.45, z=-0.2, pose="stand", yaw=-0.42, props=("apron",), expression="happy", blink=1.0,
+             blush=1.0, eye_size=1.1, hands=G_CHEEK, mouth_open=0.0,
+             head_tilt=0.1 * math.sin(t * 1.4) + 0.05, tail_wag=0.5 * math.sin(t * 3.0))
+    a.x += 0.008 * math.sin(t * 6.0)   # うれしくて、もじもじ
+    r = renren(x=-0.4, z=-0.2, pose="stand", yaw=0.48, expression="happy", blink=_nblink(t, 3), blush=0.85,
+               mouth_open=0.0, hands=((0.15, 0.62, 0.3), (-0.06, 0.38, 0.3)), head_tilt=-0.06,
+               tail_wag=0.9 * math.sin(t * 13))
+    pump = key(t, [(5.8, 0.0), (6.3, 1.0), (10.5, 1.0)]) * (0.5 + 0.5 * abs(math.sin(t * 4.0)))
+    sh = shumu(x=1.5, z=-0.55, pose="stand", yaw=-0.45, lean=0.12, blink=_nblink(t, 7),
+               expression="happy", mouth_open=0.0, head_tilt=0.08,
+               hands=((lerp(0.16, 0.56, pump), lerp(0.45, 0.88, pump), 0.2), (-0.12, 0.45, 0.24)))
+    return [sh, r, a]
+
+
+ARI_SHOTS = [
+    Shot("1_yuuki", 240, _a1_cam, _a1_char, ARI_K1, music="flustered", lines=[
+        Line(None, "次の日の 夕方@r", 0.0, 9.6, style="caption"),
+        Line("aiai", "", 0.2, 9.6, style="notes"),
+        Line("renren", "", 0.6, 9.6, style="sweat"),
+        Line("renren", "（しゅむが 言ってた…… まっすぐな 気持ちは、 ちゃんと 伝わるって……！）", 1.0, 8.6, style="think"),
+    ]),
+    Shot("2_kanda", 300, _a2_cam, _a2_char, ARI_K2, music="flustered", sfx=[(0.05, "whoosh", 0.7), (6.5, "shock", 0.9)], lines=[
+        Line("renren", "", 0.6, 6.3, style="sweat"),
+        Line("renren", "あ、 あいあい！ いつも、 あ、 あり、 ありが…… とうもろこしっ！", 0.7, 6.4),
+        Line(None, "", 6.4, 8.4, style="burst"),
+        Line("aiai", "……と、 とうもろこし？", 7.0, 11.6),
+        Line(None, "？@0.9,0.36", 7.4, 11.8, style="onoma"),
+    ]),
+    Shot("3_iinaosu", 300, _a3_cam, _a3_char, ARI_K3, music="romance", sfx=[(2.1, "sparkle", 0.4)], lines=[
+        Line(None, "すー…… はー……@0.3,0.2", 0.2, 2.0, style="onoma"),
+        Line(None, "", 2.0, 12.0, style="sparkle"),
+        Line("renren", "……いつも おいしい お弁当、 作ってくれて ありがとう。 あいあいが いてくれて、 ぼく、 すごく うれしいんだ。", 2.1, 11.6),
+    ]),
+    Shot("4_hokkori", 330, _a4_cam, _a4_char, ARI_K4, music="romance", sfx=[(0.2, "twinkle", 0.6)], lines=[
+        Line(None, "pink", 0.0, 13.2, style="warm"),
+        Line("aiai", "", 0.1, 13.2, style="tears"),
+        Line("aiai", "", 0.3, 13.2, style="hearts"),
+        Line("aiai", "れんれんくん……！ えへへ、 明日の お弁当、 もっと がんばっちゃうね♪", 0.3, 5.6),
+        Line("shumu", "（小声）やったね、 れんれん……！", 6.0, 8.6),
+        Line("narrator", "まっすぐな 『ありがとう』は、 ちゃんと 届きました。", 8.8, 13.0, style="subtitle"),
+    ]),
+]
+
+
 SCENES = {"snow": SNOW_SHOTS, "renren": RENREN_SHOTS, "renren_sheet": RENREN_SHEET,
           "aiai_sheet": AIAI_SHEET, "lala_sheet": LALA_SHEET,
           "kokoron_sheet": KOKORON_SHEET, "shumu_sheet": SHUMU_SHEET, "shinyu": SHIN_SHOTS, "cast_sheet": CAST_SHEET,
           "bento": BENTO_SHOTS, "date": DATE_SHOTS, "seasons": SEASON_SHOTS, "warm": WARM_SHOTS,
           "bye": BYE_SHOTS, "push": PUSH_SHOTS,
-          "reply": REPLY_SHOTS, "sing": SING_SHOTS, "love": LOVE_SHOTS, "peek": PEEK_SHOTS, "night": NIGHT_SHOTS, "hinata": HINATA_SHOTS, "cake": CAKE_SHOTS, "fuwa": FUWA_SHOTS, "yuki": YUKI_SHOTS, "puru": PURU_SHOTS, "chika": CHIKA_SHOTS, "kotatsu": KOTA_SHOTS, "toki": TOKI_SHOTS, "tsun": TSUN_SHOTS, "xmas": XMAS_SHOTS, "seiya": SEIYA_SHOTS, "nigiyaka": NIGI_SHOTS, "hokkori": NEN_SHOTS, "toshikoshi": NYE_SHOTS, "hatsumode": HATSU_SHOTS}
+          "reply": REPLY_SHOTS, "sing": SING_SHOTS, "love": LOVE_SHOTS, "peek": PEEK_SHOTS, "night": NIGHT_SHOTS, "hinata": HINATA_SHOTS, "cake": CAKE_SHOTS, "fuwa": FUWA_SHOTS, "yuki": YUKI_SHOTS, "puru": PURU_SHOTS, "chika": CHIKA_SHOTS, "kotatsu": KOTA_SHOTS, "toki": TOKI_SHOTS, "tsun": TSUN_SHOTS, "xmas": XMAS_SHOTS, "seiya": SEIYA_SHOTS, "nigiyaka": NIGI_SHOTS, "hokkori": NEN_SHOTS, "toshikoshi": NYE_SHOTS, "hatsumode": HATSU_SHOTS, "arigato": ARI_SHOTS}
 
 
 # 作品ごとのBGM（曲調, シード）。曲調の一覧は `python music.py`
 SCENE_MUSIC = {"snow": ("snow", 1), "renren": ("sunny", 1), "bento": ("kitchen", 1),
-               "date": ("romance", 1), "seasons": ("sunny", 1), "warm": ("snow", 2), "bye": ("romance", 2), "push": ("mischief", 2), "reply": ("lullaby", 1), "sing": ("snow", 3), "love": ("romance", 3), "peek": ("kitchen", 3), "night": ("lullaby", 2), "hinata": ("healing", 3), "cake": ("kitchen", 4), "fuwa": ("healing", 4), "yuki": ("sunny", 4), "puru": ("healing", 5), "chika": ("romance", 5), "kotatsu": ("healing", 6), "toki": ("healing", 7), "tsun": ("mischief", 6), "xmas": ("snow", 8), "seiya": ("romance", 9), "nigiyaka": ("snow", 9), "hokkori": ("healing", 9), "toshikoshi": ("sunny", 9), "hatsumode": ("romance", 10), "shinyu": ("sunny", 11)}
+               "date": ("romance", 1), "seasons": ("sunny", 1), "warm": ("snow", 2), "bye": ("romance", 2), "push": ("mischief", 2), "reply": ("lullaby", 1), "sing": ("snow", 3), "love": ("romance", 3), "peek": ("kitchen", 3), "night": ("lullaby", 2), "hinata": ("healing", 3), "cake": ("kitchen", 4), "fuwa": ("healing", 4), "yuki": ("sunny", 4), "puru": ("healing", 5), "chika": ("romance", 5), "kotatsu": ("healing", 6), "toki": ("healing", 7), "tsun": ("mischief", 6), "xmas": ("snow", 8), "seiya": ("romance", 9), "nigiyaka": ("snow", 9), "hokkori": ("healing", 9), "toshikoshi": ("sunny", 9), "hatsumode": ("romance", 10), "shinyu": ("sunny", 11), "arigato": ("romance", 12)}
 CURRENT = "snow"
 
 
