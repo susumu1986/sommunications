@@ -21,6 +21,7 @@
 - **演出（Line の style）**: shiver（ぶるぶる青線）/ breath（白い息）/ glow（ぽかぽかオーラ）/ warm（画面全体をあたたかく）/ surprise（はっ！の線）/ burst（ドキッ！の集中線）/ gloom（どんより雲）/ sweat（汗）/ tears（笑い泣き）/ sparkle（きらきら）/ phone（スマホ画面: "me:送った文" / "you:届いた文" / "ad"）/ pikon（ピコン！）/ caption（左上の「夜」など）/ clock（時計 "2:00"）/ hearts。warm の文言を "pink" にするとピンク＋ハート。文言は "" にする。見本は `WARM_SHOTS`（`--scene warm`、四コマ「こころんくんは あったかい」）。
 - だきつく・さわる：`scene.reach(キャラ, x, y, z)` で片腕の手先をワールド座標へ。環境音は `Look(ambience="quiet")` などで指定できる。
 - 声の種類をセリフごとに変える：`Line(..., voice="びくびく")`（VOICEVOX のスタイル名。れんれんの震え声=びくびく）。セリフ中の（震え声）（小声）は読み上げない。
+- 動く小物：`Shot(..., extra=関数)` で、コマごとに箱（Look.boxes と同じ形）を足せる（杵・お盆など。見本 `MOCHI_SHOTS`）。キャラの手の位置との変換は `_to_world` / `_to_local`。
 - 小物：`props=("phone",)` でスマホを両手で持つ（おすわり＋arm_raise≈1）。家具は `Look(boxes=...)`（ベッド・壁・窓。見本 `scene._bedroom`、`--scene reply`）。
 - **細かいしぐさ（れんれんくん系）**: `Character(hands=(右手, 左手), head_turn=, lean=, ear_droop=, eye_size=)`。hands はおすわりのローカル座標（見本の G_CLASP / G_BANZAI / G_FHEART / G_HUG など）。`props=("heart",)` で両手の間にハート。キーフレームは `scene._kf` / `_love`（`--scene love`、縦長 720×1280）。歌詞テロップは `Line(None, "I love you ♡", 0, 3, style="lyric")`。
 - 細かいしぐさは あいあいちゃん（と継承キャラ）でも使える。`press=1` でガラスに顔をむぎゅっ。丸窓の演出は `Line(None, "", 0, T, style="porthole")`（"haze" で窓がピンクにくもる）、黒字の歌詞は style="lyricink"。見本 `--scene peek`（縦長）。

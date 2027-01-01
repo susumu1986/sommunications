@@ -117,6 +117,7 @@ class Shot:
     music: str = None    # このカットから曲調を変える（music.MOODS の名前）。None なら前のカットのまま
     slow: float = 1.0    # 声つき版でカットを伸ばした倍率（足音の間隔もこれで伸ばす）
     sfx: list = field(default_factory=list)   # 効果音 [(秒, "boing"), ...]（sfx.SFX の名前）
+    extra: callable = None   # u -> 動く小物の箱（Look.boxes と同じ形）。杵・お盆など
 
 
 # ---------------------------------------------------------------- 動きの部品
@@ -4323,17 +4324,337 @@ ARI_SHOTS = [
 ]
 
 
+# ---------------------------------------------------------------- 四コマ「ぺったん、ほっこり」（れんれんくん × あいあいちゃん × こころんくん）
+# はりきって餅つき → くたくた → こころんくんが甘酒を持ってくる → 縁側でみんなでほっこり
+
+MOCHI_W = (1.0, 0.99, 0.96)
+USU_C = (0.0, 0.0, 0.2)         # 臼の位置（地面の中心）
+USU_R, USU_H = 0.3, 0.42
+KINE_WOOD = (0.82, 0.64, 0.42)
+KINE_DARK = (0.62, 0.44, 0.28)
+
+
+def _shift(boxes, dx=0.0, dz=0.0):
+    out = []
+    for b in boxes:
+        (x, y, z) = b[0]
+        out.append(((x + dx, y, z + dz),) + tuple(b[1:]))
+    return out
+
+
+def _to_world(c, lx, ly, lz):
+    """キャラのローカル座標（手の位置など）→ ワールド座標（lean は無視）"""
+    S = c.radius / 0.5
+    cy, sy = math.cos(c.yaw), math.sin(c.yaw)
+    return (c.x + S * (lx * cy + lz * sy), c.bob + S * (c.squash or 1.0) * ly, c.z + S * (-lx * sy + lz * cy))
+
+
+def _beads(a, b, r, col, n=None):
+    """a→b に玉をならべて棒をつくる（ななめの柄）"""
+    L = math.dist(a, b)
+    n = n or max(3, int(L / (r * 1.1)) + 1)
+    return [(tuple(a[i] + (b[i] - a[i]) * k / (n - 1) for i in range(3)), (r, r, r), col, 0.0, False, "ball")
+            for k in range(n)]
+
+
+def _kadomatsu(x, z):
+    b = [((x, 0.2, z), (0.2, 0.2, 0), (0.86, 0.74, 0.45), 0.02, False, "cyl"),          # わらのはかま
+         ((x, 0.28, z + 0.0), (0.205, 0.025, 0), (0.55, 0.32, 0.2), 0.0, False, "cyl"),   # なわ
+         ((x, 0.12, z), (0.205, 0.025, 0), (0.55, 0.32, 0.2), 0.0, False, "cyl")]
+    for dx, dz, h in ((0.0, -0.05, 1.05), (-0.08, 0.06, 0.85), (0.08, 0.06, 0.72)):      # 竹3本
+        b.append(((x + dx, h / 2 + 0.1, z + dz), (0.045, h / 2, 0), (0.45, 0.72, 0.35), 0.005, False, "cyl"))
+        b.append(((x + dx, h + 0.1, z + dz + 0.015), (0.04, 0.012, 0.03), (0.92, 0.95, 0.8), 0.0))   # 切り口
+    for dx, dy in ((-0.16, 0.48), (0.16, 0.5), (0.0, 0.56), (-0.1, 0.6), (0.12, 0.62)):     # 松
+        b.append(((x + dx, dy, z + 0.1), (0.1, 0.07, 0.08), (0.22, 0.5, 0.28), 0.0, False, "ball"))
+    b.append(((x + 0.14, 0.44, z + 0.16), (0.025, 0.025, 0.025), (0.9, 0.2, 0.2), 0.0, False, "ball"))   # 南天の実
+    b.append(((x + 0.18, 0.42, z + 0.15), (0.025, 0.025, 0.025), (0.9, 0.2, 0.2), 0.0, False, "ball"))
+    return b
+
+
+def _usu(squash=0.0, x=USU_C[0], z=USU_C[2]):
+    """石の臼と、その上のお餅（つかれると平たくなる）"""
+    stone, dark = (0.72, 0.7, 0.66), (0.55, 0.53, 0.5)
+    b = [((x, USU_H / 2, z), (USU_R, USU_H / 2, 0), stone, 0.03, False, "cyl"),
+         ((x, USU_H - 0.01, z), (USU_R * 0.78, 0.02, 0), dark, 0.0, False, "cyl"),
+         ((x, USU_H * 0.35, z), (USU_R + 0.005, 0.012, 0), dark, 0.0, False, "cyl"),
+         ((x, USU_H + 0.02 - 0.02 * squash, z), (0.2 + 0.05 * squash, 0.075 - 0.035 * squash, 0.19 + 0.05 * squash),
+          MOCHI_W, 0.0, False, "ball")]
+    return b
+
+
+def _oshogatsu_yard():
+    """お正月の庭：奥に縁側と障子、門松、石だたみ"""
+    b = _shift(_engawa(), 0.0, -2.6)
+    b += _kadomatsu(-2.1, -1.5) + _kadomatsu(2.1, -1.5)
+    b += [((0.9, 0.08, -1.1), (0.22, 0.08, 0.16), (0.55, 0.42, 0.3), 0.02),              # 水おけ
+          ((0.9, 0.16, -1.1), (0.2, 0.01, 0.14), (0.62, 0.8, 0.95), 0.0),
+          ((-1.15, 0.06, -0.9), (0.3, 0.06, 0.22), (0.9, 0.9, 0.88), 0.02),              # もち取り粉の台
+          ((-1.15, 0.13, -0.9), (0.26, 0.01, 0.18), (0.98, 0.97, 0.94), 0.0)]
+    return b
+
+
+def _oshogatsu_look(boxes, sky=((0.5, 0.72, 0.98), (0.92, 0.95, 1.0)), warm=False):
+    L = Look(sun_dir=(0.45, 0.6, 0.66), sun_col=(1.15, 1.05, 0.9), sky_top=sky[0], sky_horizon=sky[1],
+             fog_col=sky[1], fog_density=0.015, snow_amount=0, particle_kind="none",
+             ground_col=(0.78, 0.72, 0.58), ground_amp=0.0, trees=False, snowy=False,
+             outline=True, toon=1.0, wind=0.0, ambience="day", boxes=tuple(boxes))
+    if warm:
+        L.sun_col = (1.2, 1.0, 0.78)
+    return L
+
+
+MOCHI_YARD = _oshogatsu_look(_oshogatsu_yard())
+MOCHI_TIRED = _oshogatsu_look(_oshogatsu_yard(), sky=((0.62, 0.68, 0.86), (0.88, 0.88, 0.92)))
+MOCHI_ENGAWA = _oshogatsu_look(list(_engawa()) + _kadomatsu(-2.9, 0.9)
+                               + [((0.0, DECK_Y + 0.012, 0.5), (0.2, 0.012, 0), (0.95, 0.95, 0.97), 0.005, False, "cyl"),   # お皿
+                                  ((-0.08, DECK_Y + 0.06, 0.5), (0.065, 0.045, 0.06), MOCHI_W, 0.0, False, "ball"),        # つきたてのお餅
+                                  ((0.08, DECK_Y + 0.06, 0.52), (0.065, 0.045, 0.06), MOCHI_W, 0.0, False, "ball"),
+                                  ((0.0, DECK_Y + 0.06, 0.42), (0.065, 0.045, 0.06), MOCHI_W, 0.0, False, "ball")],
+                               warm=True)
+
+
+PERIOD = 1.7    # 1回つく周期（秒）
+
+
+def _kine_phase(t, t0=0.9):
+    """杵の角度：0=ふり上げ、1=お餅にとどく。ヒットの時刻も返す"""
+    if t < t0:
+        return key(t, [(0.0, 1.0), (t0, 0.0)]), False
+    ph = ((t - t0) % PERIOD) / PERIOD
+    if ph < 0.22:
+        return smooth(ph / 0.22) ** 2, False                # ふり下ろす（速く）
+    if ph < 0.34:
+        return 1.0, True                                    # ぺったん
+    return 1.0 - smooth((ph - 0.34) / 0.66), False          # ゆっくり持ち上げる
+
+
+def _to_local(c, wx, wy, wz):
+    S = c.radius / 0.5
+    cy, sy = math.cos(c.yaw), math.sin(c.yaw)
+    dx, dz = wx - c.x, wz - c.z
+    return ((dx * cy - dz * sy) / S, (wy - c.bob) / S / (c.squash or 1.0), (dx * sy + dz * cy) / S)
+
+
+KINE_GRIP_UP, KINE_GRIP_DN = (-0.36, 1.0, 0.56), (-0.36, 0.7, 0.42)
+KINE_LEN = 0.78
+
+
+def _kine_geo(a):
+    """杵：にぎる所と頭の位置（a=0 ふり上げ、1=お餅の上）"""
+    g = tuple(lerp(KINE_GRIP_UP[i], KINE_GRIP_DN[i], a) for i in range(3))
+    up = (0.12, 1.0, -0.25)
+    tgt = (USU_C[0] - 0.02, USU_H + 0.12, USU_C[2])
+    dn = tuple(tgt[i] - KINE_GRIP_DN[i] for i in range(3))
+    d = tuple(lerp(up[i] / math.hypot(*up), dn[i] / math.hypot(*dn), a) for i in range(3))
+    n = math.hypot(*d)
+    d = tuple(v / n for v in d)
+    L = lerp(KINE_LEN, math.hypot(*dn), a)
+    return g, tuple(g[i] + d[i] * L for i in range(3)), d
+
+
+def _m1_renren(t):
+    a, _ = _kine_phase(t)
+    r = renren(x=-0.78, z=0.3, pose="stand", yaw=0.55, expression="happy" if a > 0.8 else "normal",
+               blink=_nblink(t, 2), mouth_open=0.0, blush=0.45, eye_size=1.05,
+               bob=0.03 * a, head_tilt=0.05 * math.sin(t * 1.3), tail_wag=0.7 * math.sin(t * 9))
+    g, _, d = _kine_geo(a)
+    g2 = tuple(g[i] - d[i] * 0.1 for i in range(3))
+    r.hands = (_to_local(r, *g), _to_local(r, *g2))
+    return r, None, a
+
+
+def _kine_boxes(r, hand, a):
+    g, tip, d = _kine_geo(a)
+    back = tuple(g[i] - d[i] * 0.18 for i in range(3))
+    return _beads(back, tip, 0.035, KINE_WOOD) + [(tip, (0.17, 0.12, 0.12), KINE_DARK, 0.0, False, "ball")]
+
+
+def _m1_cam(u):
+    t = u * 300 / FPS
+    e = smooth(u)
+    return _hand_cam((lerp(0.2, 0.05, e), 1.25, lerp(3.6, 3.3, e)), (0.0, 0.62, 0.0), 42, t)
+
+
+def _m1_aiai(t):
+    _, hit = _kine_phase(t)
+    ph = ((t - 0.9) % PERIOD) / PERIOD if t > 0.9 else 0.0
+    turn = math.sin(math.pi * min(max((ph - 0.45) / 0.35, 0.0), 1.0))   # ついたあとに手をのばして、お餅を返す
+    a = aiai(x=0.72, z=0.25, pose="stand", yaw=-0.85, expression="happy" if t > 4.0 else "normal",
+             blink=_nblink(t, 4), mouth_open=0.0, blush=0.4,
+             hands=((lerp(0.15, 0.08, turn), lerp(0.45, 0.5, turn), lerp(0.3, 0.55, turn)),
+                    (lerp(-0.15, -0.12, turn), lerp(0.45, 0.52, turn), lerp(0.3, 0.5, turn))),
+             lean=0.15 * turn, head_tilt=0.06 * math.sin(t * 1.7) - 0.05, tail_wag=0.3 * math.sin(t * 4))
+    return a
+
+
+def _m1_char(u):
+    t = u * 300 / FPS
+    r, _, _ = _m1_renren(t)
+    return [r, _m1_aiai(t)]
+
+
+def _m1_extra(u):
+    t = u * 300 / FPS
+    r, hand, a = _m1_renren(t)
+    _, hit = _kine_phase(t)
+    return _kine_boxes(r, hand, a) + _usu(1.0 if hit else 0.35)
+
+
+def _m2_cam(u):
+    t = u * 330 / FPS
+    e = smooth(u)
+    return _hand_cam((lerp(0.0, 0.1, e), 1.05, lerp(3.2, 2.95, e)), (0.0, 0.5, 0.0), 42, t, 0.6)
+
+
+def _m2_char(u):
+    t = u * 330 / FPS
+    pant = abs(math.sin(t * 5.0))
+    r = renren(x=-0.62, z=0.3, pose="sit", yaw=0.35, blink=0.0 if t < 5.0 else _nblink(t, 3), mouth_open=0.35 + 0.25 * pant,
+               blush=0.7, ear_droop=0.6, look_up=-0.15, squash=1.0 + 0.03 * pant,
+               hands=((0.12, 0.55, 0.32), (-0.02, 0.5, 0.34)), head_tilt=-0.12, tail_wag=0.05 * math.sin(t))
+    rub = math.sin(t * 3.2)
+    a = aiai(x=0.6, z=0.3, pose="sit", yaw=-0.35, blink=_nblink(t, 6), mouth_open=0.0, blush=0.5, ear_droop=0.9,
+             look_up=-0.2, hands=((0.2, 0.38 + 0.04 * rub, 0.2), (-0.02, 0.36 + 0.03 * rub, 0.3)),
+             head_tilt=0.14, tail_wag=0.0)
+    return [_breathe(r, t, 0.0, 0.03), _breathe(a, t, 1.2, 0.02)]
+
+
+def _m2_extra(u):
+    t = u * 330 / FPS
+    r = _m2_char(u)[0]
+    hw = _to_world(r, 0.07, 0.55, 0.33)
+    foot = (hw[0] + 0.05, 0.11, hw[2] + 0.1)             # 杵をたてて、よりかかる
+    return _beads(foot, (hw[0], hw[1] + 0.08, hw[2]), 0.028, KINE_WOOD) + \
+        [(foot, (0.1, 0.13, 0.1), KINE_DARK, 0.0, False, "ball")] + _usu(1.0)
+
+
+def _m3_cam(u):
+    t = u * 390 / FPS
+    e = smooth(u)
+    return _hand_cam((lerp(0.35, 0.2, e), 1.15, lerp(3.6, 3.35, e)), (0.3, 0.55, 0.0), 42, t)
+
+
+def _m3_kokoron(t):
+    arrive = smooth(min(t / 3.0, 1.0))
+    walking = t < 3.0
+    x = lerp(2.4, 1.2, arrive)
+    wob = math.sin(t * 7.0) if walking else 0.0
+    k = kokoron(x=x, z=0.55, yaw=-0.45, expression="happy", blink=1.0, blush=0.5, mouth_open=0.0,
+                head_tilt=0.08 * wob, bob=0.02 * abs(wob))
+    k.x += 0.01 * wob
+    return k
+
+
+def _m3_char(u):
+    t = u * 390 / FPS
+    k = _m3_kokoron(t)
+    see = smooth(min(max(t - 1.2, 0) / 0.6, 1.0))
+    moved = t > 8.6
+    r = renren(x=-0.62, z=0.3, pose="sit", yaw=lerp(0.35, 0.75, see), blink=_nblink(t, 2),
+               eye_size=lerp(1.0, 1.2, see), mouth_open=0.0, blush=0.7, ear_droop=lerp(0.6, 0.1, see),
+               hands=G_CLASP if moved else ((0.12, 0.55, 0.32), (-0.02, 0.5, 0.34)),
+               tail_wag=lerp(0.05, 0.8, see) * math.sin(t * 8))
+    a = aiai(x=0.2, z=0.2, pose="sit", yaw=lerp(-0.35, 0.6, see), blink=_nblink(t, 5), eye_size=lerp(1.0, 1.2, see),
+             mouth_open=0.0, blush=0.6, ear_droop=lerp(0.9, 0.2, see),
+             hands=G_CLASP if moved else ((0.2, 0.38, 0.2), (-0.02, 0.36, 0.3)), head_tilt=0.08)
+    return [r, a, k]
+
+
+def _m3_extra(u):
+    t = u * 390 / FPS
+    k = _m3_kokoron(t)
+    c = _to_world(k, 0.0, 0.42, 0.42)
+    tray = [((c[0], c[1], c[2]), (0.24, 0.015, 0.15), (0.72, 0.2, 0.18), 0.01)]          # 赤いお盆
+    for dx in (-0.09, 0.09):                                                             # 甘酒の湯のみ
+        tray.append(((c[0] + dx, c[1] + 0.06, c[2]), (0.05, 0.05, 0), (0.95, 0.93, 0.88), 0.005, False, "cyl"))
+        tray.append(((c[0] + dx, c[1] + 0.108, c[2]), (0.043, 0.004, 0), (1.0, 0.98, 0.93), 0.0, False, "cyl"))
+    return tray + _usu(1.0) + _beads((-1.2, 0.02, 0.9), (-0.6, 0.14, 0.75), 0.028, KINE_WOOD) + \
+        [((-1.25, 0.1, 0.92), (0.1, 0.1, 0.13), KINE_DARK, 0.0, False, "ball")]
+
+
+def _m4_cam(u):
+    t = u * 600 / FPS
+    e = smooth(u)
+    return _hand_cam((lerp(0.1, -0.05, e), 1.2, lerp(3.3, 3.6, e)), (0.0, 0.55, 0.0), 40, t, 0.6)
+
+
+M4_CUP = ((0.05, 0.42, 0.33), (-0.05, 0.4, 0.33))
+
+
+def _m4_char(u):
+    t = u * 600 / FPS
+    k = kokoron(x=0.0, z=0.0, bob=DECK_Y, expression="sleepy" if t < 5.0 or t > 15.0 else "happy", blush=0.55,
+                mouth_open=0.0, head_tilt=0.05 * math.sin(t * 0.7), props=("mug",))
+    lean_in = key(t, [(0.0, 0.0), (1.5, 1.0)])
+    r = renren(x=-0.62, z=0.05, bob=DECK_Y, pose="sit", yaw=0.3, expression="happy" if t > 10.5 else "normal",
+               blink=0.0 if t < 10.5 else _nblink(t, 3), blush=0.55, mouth_open=0.0,
+               head_tilt=-0.25 * lean_in if t < 10.5 else 0.05, hands=M4_CUP, tail_wag=0.3 * math.sin(t * 3))
+    a = aiai(x=0.62, z=0.05, bob=DECK_Y, pose="sit", yaw=-0.3, expression="happy" if 5.5 < t < 11.0 else "normal",
+             blink=0.0 if t < 5.5 or t > 11.0 else 1.0, blush=0.65, mouth_open=0.0,
+             head_tilt=0.28 * lean_in, hands=M4_CUP)
+    return [_breathe(r, t, 0.4), _breathe(a, t, 1.5), _breathe(k, t, 0.0, 0.025)]
+
+
+def _m4_extra(u):
+    out = []
+    for c in _m4_char(u)[:2]:
+        w = _to_world(c, 0.0, 0.42, 0.36)
+        out.append(((w[0], w[1], w[2]), (0.05, 0.05, 0), (0.95, 0.93, 0.88), 0.005, False, "cyl"))
+        out.append(((w[0], w[1] + 0.048, w[2]), (0.043, 0.004, 0), (1.0, 0.98, 0.93), 0.0, False, "cyl"))
+    return out
+
+
+MOCHI_SHOTS = [
+    Shot("1_pettan", 300, _m1_cam, _m1_char, MOCHI_YARD, music="march", extra=_m1_extra,
+         sfx=[(0.9 + PERIOD * k + 0.3, "poyon", 0.7) for k in range(6)], lines=[
+        Line(None, "お正月の 餅つき@r", 0.0, 10.0, style="caption"),
+        Line(None, "", 0.0, 10.0, style="sparkle"),
+        Line("renren", "よーし、 いくよ！ よいしょーっ！", 0.5, 4.2),
+        Line("aiai", "はいっ！ ……よいしょっ♪", 4.6, 8.0),
+        Line(None, "ぺったん！@0.5,0.62", 1.25, 2.2, style="onoma"),
+        Line(None, "ぺったん！@0.45,0.55", 4.65, 5.6, style="onoma"),
+        Line(None, "ぺったん！@0.55,0.6", 8.05, 9.0, style="onoma"),
+    ]),
+    Shot("2_kutakuta", 330, _m2_cam, _m2_char, MOCHI_TIRED, music="rain", extra=_m2_extra, lines=[
+        Line(None, "……数十分後@r", 0.0, 11.0, style="caption"),
+        Line("renren", "", 0.2, 11.0, style="sweat"), Line("aiai", "", 0.4, 11.0, style="sweat"),
+        Line("renren", "", 0.3, 11.0, style="gloom"), Line("aiai", "", 0.5, 11.0, style="gloom"),
+        Line("renren", "ぜぇ…… はぁ…… お餅って、 こんなに 重かったっけ……", 0.5, 5.8),
+        Line("aiai", "う、 腕が…… もう 上がらないよぉ……", 6.1, 10.6),
+    ]),
+    Shot("3_kokoron", 390, _m3_cam, _m3_char, MOCHI_TIRED, music="healing", extra=_m3_extra,
+         sfx=[(8.6, "twinkle", 0.5)], lines=[
+        Line(None, "", 0.0, 13.0, style="warm"),
+        Line("kokoron", "", 0.5, 13.0, style="glow"),
+        Line("kokoron", "", 0.8, 13.0, style="breath"),
+        Line("kokoron", "ふたりとも〜、 おつかれさまぁ〜。 あったかい 甘酒、 持ってきたよぉ〜", 0.8, 8.3),
+        Line("renren", "こ、 こころん〜！", 8.6, 11.0),
+        Line("aiai", "こ、 こころんくん〜！", 10.2, 12.8),
+        Line("renren", "", 8.6, 13.0, style="tears"), Line("aiai", "", 8.8, 13.0, style="tears"),
+    ]),
+    Shot("4_hokkori", 600, _m4_cam, _m4_char, MOCHI_ENGAWA, music="healing", extra=_m4_extra,
+         sfx=[(0.3, "sparkle", 0.4)], lines=[
+        Line(None, "", 0.0, 20.0, style="warm"),
+        Line("kokoron", "", 0.0, 20.0, style="glow"),
+        Line("kokoron", "がんばった あとは、 ゆっくり するのが いちばんだよぉ〜", 0.5, 5.3),
+        Line("aiai", "あったかい…… こころんくんが いると、 疲れが とんでいくね♪", 5.6, 10.4),
+        Line("renren", "よーし、 元気 出た！ あとで 一緒に お餅 食べようね！", 10.7, 15.0),
+        Line("narrator", "今年も、 みんなで ぽかぽかの 一年に なりそうです。", 15.3, 19.6, style="subtitle"),
+    ]),
+]
+
+
 SCENES = {"snow": SNOW_SHOTS, "renren": RENREN_SHOTS, "renren_sheet": RENREN_SHEET,
           "aiai_sheet": AIAI_SHEET, "lala_sheet": LALA_SHEET,
           "kokoron_sheet": KOKORON_SHEET, "shumu_sheet": SHUMU_SHEET, "shinyu": SHIN_SHOTS, "cast_sheet": CAST_SHEET,
           "bento": BENTO_SHOTS, "date": DATE_SHOTS, "seasons": SEASON_SHOTS, "warm": WARM_SHOTS,
           "bye": BYE_SHOTS, "push": PUSH_SHOTS,
-          "reply": REPLY_SHOTS, "sing": SING_SHOTS, "love": LOVE_SHOTS, "peek": PEEK_SHOTS, "night": NIGHT_SHOTS, "hinata": HINATA_SHOTS, "cake": CAKE_SHOTS, "fuwa": FUWA_SHOTS, "yuki": YUKI_SHOTS, "puru": PURU_SHOTS, "chika": CHIKA_SHOTS, "kotatsu": KOTA_SHOTS, "toki": TOKI_SHOTS, "tsun": TSUN_SHOTS, "xmas": XMAS_SHOTS, "seiya": SEIYA_SHOTS, "nigiyaka": NIGI_SHOTS, "hokkori": NEN_SHOTS, "toshikoshi": NYE_SHOTS, "hatsumode": HATSU_SHOTS, "arigato": ARI_SHOTS}
+          "reply": REPLY_SHOTS, "sing": SING_SHOTS, "love": LOVE_SHOTS, "peek": PEEK_SHOTS, "night": NIGHT_SHOTS, "hinata": HINATA_SHOTS, "cake": CAKE_SHOTS, "fuwa": FUWA_SHOTS, "yuki": YUKI_SHOTS, "puru": PURU_SHOTS, "chika": CHIKA_SHOTS, "kotatsu": KOTA_SHOTS, "toki": TOKI_SHOTS, "tsun": TSUN_SHOTS, "xmas": XMAS_SHOTS, "seiya": SEIYA_SHOTS, "nigiyaka": NIGI_SHOTS, "hokkori": NEN_SHOTS, "toshikoshi": NYE_SHOTS, "hatsumode": HATSU_SHOTS, "arigato": ARI_SHOTS, "mochi": MOCHI_SHOTS}
 
 
 # 作品ごとのBGM（曲調, シード）。曲調の一覧は `python music.py`
 SCENE_MUSIC = {"snow": ("snow", 1), "renren": ("sunny", 1), "bento": ("kitchen", 1),
-               "date": ("romance", 1), "seasons": ("sunny", 1), "warm": ("snow", 2), "bye": ("romance", 2), "push": ("mischief", 2), "reply": ("lullaby", 1), "sing": ("snow", 3), "love": ("romance", 3), "peek": ("kitchen", 3), "night": ("lullaby", 2), "hinata": ("healing", 3), "cake": ("kitchen", 4), "fuwa": ("healing", 4), "yuki": ("sunny", 4), "puru": ("healing", 5), "chika": ("romance", 5), "kotatsu": ("healing", 6), "toki": ("healing", 7), "tsun": ("mischief", 6), "xmas": ("snow", 8), "seiya": ("romance", 9), "nigiyaka": ("snow", 9), "hokkori": ("healing", 9), "toshikoshi": ("sunny", 9), "hatsumode": ("romance", 10), "shinyu": ("sunny", 11), "arigato": ("romance", 12)}
+               "date": ("romance", 1), "seasons": ("sunny", 1), "warm": ("snow", 2), "bye": ("romance", 2), "push": ("mischief", 2), "reply": ("lullaby", 1), "sing": ("snow", 3), "love": ("romance", 3), "peek": ("kitchen", 3), "night": ("lullaby", 2), "hinata": ("healing", 3), "cake": ("kitchen", 4), "fuwa": ("healing", 4), "yuki": ("sunny", 4), "puru": ("healing", 5), "chika": ("romance", 5), "kotatsu": ("healing", 6), "toki": ("healing", 7), "tsun": ("mischief", 6), "xmas": ("snow", 8), "seiya": ("romance", 9), "nigiyaka": ("snow", 9), "hokkori": ("healing", 9), "toshikoshi": ("sunny", 9), "hatsumode": ("romance", 10), "shinyu": ("sunny", 11), "arigato": ("romance", 12), "mochi": ("march", 12)}
 CURRENT = "snow"
 
 
