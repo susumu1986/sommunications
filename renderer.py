@@ -535,6 +535,9 @@ def render_frame(shot, u, time_s, w, h, max_steps=110):
     import scene as _scene
     ch = _scene.characters_at(shot, u) if hasattr(_scene, "characters_at") else shot.character(u)
     look = shot.look
+    if getattr(shot, "extra", None):   # コマごとに動く小物（杵・お盆など）
+        import dataclasses as _dc
+        look = _dc.replace(look, boxes=tuple(look.boxes) + tuple(shot.extra(u)))
     world = World(ch, look)
     world.time = time_s
     sun = norm(np.array(look.sun_dir, F))
