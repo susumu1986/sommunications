@@ -4644,17 +4644,270 @@ MOCHI_SHOTS = [
 ]
 
 
+# ---------------------------------------------------------------- 四コマ「ララちゃんの書き初めいたずら」
+# れんれん「元気」→ ララがこっそり朱墨で「な恋」→ あいあい真っ赤・れんれんあたふた → こころん「のんびり」でほっこり
+
+TATAMI = (0.8, 0.76, 0.52)
+PAPER_W = (0.99, 0.98, 0.95)
+BOARD_A = (0.15, -0.3)          # 書き初めの板（x, z）
+BOARD_B = (1.08, -0.3)
+KAKI_TOP, KAKI_H = 1.08, 0.17   # 1文字目の中心の高さ・1文字ぶんの高さ
+
+
+def _kaki_board(x, z):
+    """書き初めを貼った板（たてかけ台つき）"""
+    return [((x, 0.79, z - 0.02), (0.3, 0.47, 0.015), WOOD_D, 0.01),
+            ((x, 0.79, z), (0.25, 0.42, 0.006), PAPER_W, 0.0),
+            ((x - 0.2, 0.2, z - 0.08), (0.025, 0.2, 0.07), WOOD, 0.005),
+            ((x + 0.2, 0.2, z - 0.08), (0.025, 0.2, 0.07), WOOD, 0.005)]
+
+
+def _kaki_room(second=False):
+    b = [bx for i, bx in enumerate(_engawa()) if i not in (0, 1, 5, 6, 7)]
+    b = _shift(b, 0.0, -0.6)
+    b.append(((0.0, 1.6, -1.64), (7.0, 1.7, 0.03), (0.88, 0.78, 0.62), 0.0))          # 部屋の壁（横に広く）
+    for x in (-2.7, -1.8, -0.9, 0.0, 0.9, 1.8, 2.7):                                 # たたみのへり
+        b.append(((x, 0.004, 0.0), (0.012, 0.004, 2.4), (0.42, 0.36, 0.22), 0.0))
+    b.append(((0.0, 0.004, 0.45), (3.0, 0.004, 0.012), (0.42, 0.36, 0.22), 0.0))
+    b += _kaki_board(*BOARD_A)
+    if second:
+        b += _kaki_board(*BOARD_B)
+    b += [((0.72, 0.1, 0.05), (0.2, 0.1, 0.14), WOOD_D, 0.02),                       # 小さな机
+          ((0.66, 0.215, 0.05), (0.06, 0.015, 0.09), (0.15, 0.14, 0.16), 0.01),       # すずり
+          ((0.82, 0.215, 0.02), (0.05, 0.02, 0.05), (0.86, 0.3, 0.3), 0.01, False, "cyl"),   # 朱墨のお皿
+          ((-1.9, 0.12, -1.15), (0.22, 0.12, 0.2), WOOD, 0.01),                       # 鏡餅の台
+          ((-1.9, 0.33, -1.15), (0.17, 0.09, 0.17), MOCHI_W, 0.0, False, "ball"),
+          ((-1.9, 0.47, -1.15), (0.12, 0.07, 0.12), MOCHI_W, 0.0, False, "ball"),
+          ((-1.9, 0.57, -1.15), (0.06, 0.05, 0.06), (1.0, 0.6, 0.15), 0.0, False, "ball")]
+    L = _oshogatsu_look(b, sky=((1.2, 1.1, 0.92), (1.25, 1.15, 0.95)), warm=True)
+    L.ground_col = TATAMI
+    return L
+
+
+KAKI_ROOM = _kaki_room()
+KAKI_ROOM2 = _kaki_room(second=True)
+
+
+def _char_pt(board, i):
+    return (board[0], KAKI_TOP - KAKI_H * i, board[1] + 0.02)
+
+
+def _shodo(text, board, first=0, red=False, done=False):
+    x, y, z = _char_pt(board, 0)
+    return f"{text}@{x},{y},{z},{KAKI_H},{first},{'red' if red else 'ink'}" + (",done" if done else "")
+
+
+def _brush(hand, tip, ink=(0.08, 0.07, 0.07)):
+    d = tuple(tip[i] - hand[i] for i in range(3))
+    n = math.hypot(*d) or 1.0
+    back = tuple(hand[i] - d[i] / n * 0.12 for i in range(3))
+    neck = tuple(tip[i] - d[i] / n * 0.05 for i in range(3))
+    return _beads(back, neck, 0.018, (0.82, 0.6, 0.35)) + [(tip, (0.03, 0.03, 0.03), ink, 0.0, False, "ball")]
+
+
+def _stroke_tip(t, board, i):
+    """筆の先：i 文字目のまわりを、はね・はらいのように動く"""
+    c = _char_pt(board, i)
+    return (c[0] + 0.05 * math.sin(t * 11.0) + 0.02 * math.sin(t * 23.0),
+            c[1] + 0.045 * math.cos(t * 7.5), c[2] + 0.025)
+
+
+K1_WRITE0 = 1.0   # 書きはじめる時刻（1文字0.75秒）
+
+
+def _k1_state(t):
+    write = K1_WRITE0 <= t < K1_WRITE0 + 1.5
+    done = smooth(min(max(t - (K1_WRITE0 + 1.7), 0) / 0.6, 1.0))
+    r = renren(x=-0.62, z=0.0, pose="stand", yaw=lerp(1.0, 0.35, done), blink=_nblink(t, 2),
+               expression="happy" if done > 0.5 else "normal", mouth_open=0.0, blush=0.45,
+               eye_size=lerp(1.0, 1.1, done), head_tilt=0.04 * math.sin(t * 1.3) + 0.08 * done,
+               tail_wag=lerp(0.2, 0.9, done) * math.sin(t * 9))
+    if t < K1_WRITE0 + 1.5:
+        i = 0 if t < K1_WRITE0 + 0.75 else 1
+        tip = _stroke_tip(t, BOARD_A, i) if write else (BOARD_A[0] - 0.05, KAKI_TOP + 0.08, BOARD_A[1] + 0.12)
+        hand = (tip[0] - 0.2, tip[1] - 0.04, tip[2] + 0.12)
+        r.hands = (_to_local(r, *hand), (-0.12, 0.3, 0.25))
+    else:
+        up = (0.3, lerp(0.55, 0.85, done), 0.22)                     # 筆をかかげて、得意げ
+        r.hands = (up, (-0.3, 0.28, 0.12))
+        hand = _to_world(r, *up)
+        tip = (hand[0] + 0.02, hand[1] + 0.2, hand[2] - 0.03)
+    return r, hand, tip
+
+
+def _k1_cam(u):
+    t = u * 240 / FPS
+    e = smooth(u)
+    return _hand_cam((lerp(0.35, 0.25, e), 1.0, lerp(3.0, 2.75, e)), (-0.12, 0.72, -0.2), 40, t)
+
+
+def _k1_char(u):
+    return _k1_state(u * 240 / FPS)[0]
+
+
+def _k1_extra(u):
+    _, hand, tip = _k1_state(u * 240 / FPS)
+    return _brush(hand, tip)
+
+
+def _k2_lala(t):
+    arrive = smooth(min(t / 2.2, 1.0))
+    walking = t < 2.2
+    x = lerp(1.9, 0.8, arrive)
+    kw = biped_walk(t) if walking else dict(pose="stand")
+    la = lala(x=x, z=0.08, yaw=lerp(-1.2, -0.75, arrive), expression="smug", mouth_open=0.35,
+              blink=_nblink(t, 3), blush=0.35, tail_wag=0.6 * math.sin(t * 5), **kw)
+    la.x = x
+    pick = t > 4.2
+    write = 5.2 <= t < 6.7
+    if not pick:
+        hand, tip = None, None
+    else:
+        if write:
+            i = 2 if t < 5.95 else 3
+            tip = _stroke_tip(t * 1.1, BOARD_A, i)
+        else:
+            tip = (BOARD_A[0] + 0.12, KAKI_TOP - KAKI_H * 2 + 0.1, BOARD_A[1] + 0.14) if t < 5.2 else \
+                (BOARD_A[0] + 0.32, 0.55, BOARD_A[1] + 0.3)
+        hand = (tip[0] + 0.2, tip[1] - 0.04, tip[2] + 0.12)
+        la.hands = (None, _to_local(la, *hand))
+    if t > 6.9:
+        la.expression = "wink"
+        la.hands = (None, (-0.12, 0.62, 0.3))    # 口もとに手を当てて、くすっ
+        hand = _to_world(la, -0.12, 0.62, 0.3)
+        tip = (hand[0] - 0.04, hand[1] + 0.16, hand[2] + 0.02)
+    return la, hand, tip
+
+
+def _k2_cam(u):
+    t = u * 250 / FPS
+    e = smooth(u)
+    return _hand_cam((lerp(0.45, 0.35, e), 0.98, lerp(2.9, 2.65, e)), (0.35, 0.68, -0.2), 40, t)
+
+
+def _k2_char(u):
+    return _k2_lala(u * 250 / FPS)[0]
+
+
+def _k2_extra(u):
+    _, hand, tip = _k2_lala(u * 250 / FPS)
+    if hand is None:        # 机の上に置いてある筆
+        return _brush((0.62, 0.225, 0.14), (0.82, 0.225, 0.1))
+    return _brush(hand, tip, ink=(0.78, 0.15, 0.18))
+
+
+def _k3_cam(u):
+    t = u * 300 / FPS
+    e = smooth(u)
+    return _hand_cam((lerp(-0.3, -0.2, e), 1.1, lerp(3.5, 3.25, e)), (-0.25, 0.7, -0.15), 46, t)
+
+
+def _k3_char(u):
+    t = u * 300 / FPS
+    see = smooth(min(max(t - 0.6, 0) / 0.5, 1.0))
+    panic = t > 4.4
+    flap = math.sin(t * 13.0)
+    a = aiai(x=-1.3, z=0.3, yaw=lerp(0.55, 0.35, see), blink=_nblink(t, 5), eye_size=lerp(1.0, 1.25, see),
+             mouth_open=0.0, blush=lerp(0.4, 1.0, smooth(min(max(t - 1.0, 0) / 1.5, 1.0))),
+             expression="happy" if t > 6.5 else "normal",
+             hands=G_CHEEK if t > 1.3 else G_CLASP, head_tilt=0.1 * see + 0.04 * math.sin(t * 1.9),
+             tail_wag=0.3 * math.sin(t * 4))
+    r = renren(x=-0.5, z=0.35, pose="stand", yaw=lerp(0.6, -0.6, smooth(min(max(t - 4.2, 0) / 0.35, 1.0))),
+               blink=_nblink(t, 1), eye_size=lerp(1.0, 1.3, see), mouth_open=0.0, blush=lerp(0.5, 1.0, see),
+               hands=((0.36, 0.5 + 0.12 * flap, 0.2), (-0.36, 0.5 - 0.12 * flap, 0.2)) if panic else G_SPREAD,
+               head_tilt=0.05 * flap if panic else 0.0, ear_droop=0.0, tail_wag=0.9 * math.sin(t * 14) if panic else 0.0)
+    la = lala(x=1.05, z=-0.05, yaw=-0.55, pose="stand", expression="smug" if t < 7.5 else "wink", mouth_open=0.35,
+              blink=_nblink(t, 3), blush=0.35, hands=(None, (-0.12, 0.62, 0.3)), head_tilt=-0.1,
+              tail_wag=0.6 * math.sin(t * 5))
+    if panic:
+        r.x += 0.015 * math.sin(t * 17)
+    return [a, r, la]
+
+
+def _k4_cam(u):
+    t = u * 480 / FPS
+    e = smooth(u)
+    return _hand_cam((lerp(-0.15, -0.2, e), 1.15, lerp(4.2, 4.0, e)), (-0.15, 0.66, -0.15), 50, t, 0.7)
+
+
+def _k4_char(u):
+    t = u * 480 / FPS
+    arrive = smooth(min(t / 2.4, 1.0))
+    wob = math.sin(t * 7.0) if t < 2.4 else 0.0
+    k = kokoron(x=lerp(2.6, 1.7, arrive), z=0.15, yaw=lerp(-0.6, -0.35, arrive), expression="happy", blink=1.0,
+                blush=0.5, mouth_open=0.0, head_tilt=0.08 * wob + 0.05 * math.sin(t * 0.8), bob=0.02 * abs(wob))
+    laugh = abs(math.sin(t * 6.0)) if 6.8 < t < 9.0 else 0.0
+    a = aiai(x=-1.35, z=0.3, yaw=0.4, blink=_nblink(t, 5), expression="happy" if t > 6.5 else "normal",
+             mouth_open=0.0, blush=0.6, hands=G_CLASP if t > 6.5 else G_CHEEK,
+             head_tilt=0.08 + 0.04 * laugh, squash=1 + 0.02 * laugh, tail_wag=0.4 * math.sin(t * 4))
+    relief = t > 10.5
+    r = renren(x=-0.62, z=0.35, pose="stand", yaw=0.45, blink=_nblink(t, 2),
+               expression="happy" if t > 6.5 else "normal", mouth_open=0.0, blush=0.7 if not relief else 0.5,
+               hands=((0.22, 0.62, 0.3), (-0.3, 0.28, 0.12)) if relief else G_SPREAD,
+               head_tilt=-0.08 if relief else 0.03 * laugh, tail_wag=0.6 * math.sin(t * 6))
+    la = lala(x=-2.05, z=0.05, yaw=0.35, pose="stand", expression="wink" if t > 14.0 else "smug",
+              mouth_open=0.35, blink=_nblink(t, 3), blush=0.4,
+              hands=((0.3, 0.75, 0.2), (-0.1, 0.3, 0.25)) if t > 14.0 else (None, (-0.12, 0.62, 0.3)),
+              tail_wag=0.6 * math.sin(t * 5))
+    return [_breathe(a, t, 0.3), r, la, _breathe(k, t, 1.0, 0.025)]
+
+
+KAKI_SHOTS = [
+    Shot("1_genki", 240, _k1_cam, _k1_char, KAKI_ROOM, music="sunny", extra=_k1_extra,
+         sfx=[(K1_WRITE0 + 1.75, "twinkle", 0.5)], lines=[
+        Line(None, "お正月の 書き初め@r", 0.0, 10.0, style="caption"),
+        Line(None, _shodo("元気", BOARD_A), K1_WRITE0, 10.0, style="shodo"),
+        Line("renren", "よーし…… えいっ！ とりゃっ！", 0.3, 2.6),
+        Line("renren", "できたっ！ 今年の 目標は 『元気』！", 3.0, 7.0),
+        Line(None, "", 3.0, 10.0, style="sparkle"),
+    ]),
+    Shot("2_itazura", 250, _k2_cam, _k2_char, KAKI_ROOM, music="mischief", extra=_k2_extra,
+         sfx=[(0.3, "whoosh", 0.3), (7.0, "twinkle", 0.4)], lines=[
+        Line(None, "……その すきに@r", 0.0, 10.5, style="caption"),
+        Line(None, _shodo("元気", BOARD_A, done=True), 0.0, 10.5, style="shodo"),
+        Line(None, _shodo("な恋", BOARD_A, first=2, red=True), 5.2, 10.5, style="shodo"),
+        Line("renren", "ちょっと お茶 いれてくるね〜", 0.2, 2.2),
+        Line("lala", "あら…… 元気だけじゃ つまらないわね♡", 2.5, 5.0),
+        Line(None, "こそこそ@0.78,0.2", 5.2, 6.8, style="onoma"),
+        Line("lala", "ちょこっと 足して あ・げ・る♡", 7.0, 10.0),
+    ]),
+    Shot("3_dokiri", 300, _k3_cam, _k3_char, KAKI_ROOM, music="flustered",
+         sfx=[(1.0, "shock", 0.5)], lines=[
+        Line(None, _shodo("元気", BOARD_A, done=True), 0.0, 12.5, style="shodo"),
+        Line(None, _shodo("な恋", BOARD_A, first=2, red=True, done=True), 0.0, 12.5, style="shodo"),
+        Line("aiai", "", 0.8, 3.5, style="surprise"),
+        Line(None, "", 1.0, 3.0, style="burst"),
+        Line("aiai", "れ、 れんれんくん…… 『元気な恋』 って……♡", 1.2, 4.3),
+        Line("renren", "", 4.3, 12.5, style="sweat"),
+        Line("renren", "ち、 ちがっ……！ ぼ、 ぼくが 書いたのは 『元気』 だけで……！", 4.5, 8.8),
+        Line("lala", "ふふっ♡", 9.2, 11.8),
+    ]),
+    Shot("4_nonbiri", 480, _k4_cam, _k4_char, KAKI_ROOM2, music="healing",
+         sfx=[(3.0, "sparkle", 0.4)], lines=[
+        Line(None, _shodo("元気", BOARD_A, done=True), 0.0, 20.0, style="shodo"),
+        Line(None, _shodo("な恋", BOARD_A, first=2, red=True, done=True), 0.0, 20.0, style="shodo"),
+        Line(None, _shodo("のんびり", BOARD_B, done=True), 0.0, 20.0, style="shodo"),
+        Line("kokoron", "", 2.4, 20.0, style="glow"),
+        Line("kokoron", "ぼくはねぇ〜、 『のんびり』 って 書いたよぉ〜", 2.6, 6.5),
+        Line("aiai", "ふふっ、 こころんくんらしいね♪", 6.8, 9.6),
+        Line("renren", "……ぼくも 今年は のんびり いこうかな", 10.0, 13.6),
+        Line("lala", "今年も 楽しく なりそうね♡", 14.0, 16.6),
+        Line("narrator", "今年の 目標は、 みんな それぞれ。", 16.9, 19.8, style="subtitle"),
+    ]),
+]
+
+
 SCENES = {"snow": SNOW_SHOTS, "renren": RENREN_SHOTS, "renren_sheet": RENREN_SHEET,
           "aiai_sheet": AIAI_SHEET, "lala_sheet": LALA_SHEET,
           "kokoron_sheet": KOKORON_SHEET, "shumu_sheet": SHUMU_SHEET, "shinyu": SHIN_SHOTS, "cast_sheet": CAST_SHEET,
           "bento": BENTO_SHOTS, "date": DATE_SHOTS, "seasons": SEASON_SHOTS, "warm": WARM_SHOTS,
           "bye": BYE_SHOTS, "push": PUSH_SHOTS,
-          "reply": REPLY_SHOTS, "sing": SING_SHOTS, "love": LOVE_SHOTS, "peek": PEEK_SHOTS, "night": NIGHT_SHOTS, "hinata": HINATA_SHOTS, "cake": CAKE_SHOTS, "fuwa": FUWA_SHOTS, "yuki": YUKI_SHOTS, "puru": PURU_SHOTS, "chika": CHIKA_SHOTS, "kotatsu": KOTA_SHOTS, "toki": TOKI_SHOTS, "tsun": TSUN_SHOTS, "xmas": XMAS_SHOTS, "seiya": SEIYA_SHOTS, "nigiyaka": NIGI_SHOTS, "hokkori": NEN_SHOTS, "toshikoshi": NYE_SHOTS, "hatsumode": HATSU_SHOTS, "arigato": ARI_SHOTS, "mochi": MOCHI_SHOTS}
+          "reply": REPLY_SHOTS, "sing": SING_SHOTS, "love": LOVE_SHOTS, "peek": PEEK_SHOTS, "night": NIGHT_SHOTS, "hinata": HINATA_SHOTS, "cake": CAKE_SHOTS, "fuwa": FUWA_SHOTS, "yuki": YUKI_SHOTS, "puru": PURU_SHOTS, "chika": CHIKA_SHOTS, "kotatsu": KOTA_SHOTS, "toki": TOKI_SHOTS, "tsun": TSUN_SHOTS, "xmas": XMAS_SHOTS, "seiya": SEIYA_SHOTS, "nigiyaka": NIGI_SHOTS, "hokkori": NEN_SHOTS, "toshikoshi": NYE_SHOTS, "hatsumode": HATSU_SHOTS, "arigato": ARI_SHOTS, "mochi": MOCHI_SHOTS, "kakizome": KAKI_SHOTS}
 
 
 # 作品ごとのBGM（曲調, シード）。曲調の一覧は `python music.py`
 SCENE_MUSIC = {"snow": ("snow", 1), "renren": ("sunny", 1), "bento": ("kitchen", 1),
-               "date": ("romance", 1), "seasons": ("sunny", 1), "warm": ("snow", 2), "bye": ("romance", 2), "push": ("mischief", 2), "reply": ("lullaby", 1), "sing": ("snow", 3), "love": ("romance", 3), "peek": ("kitchen", 3), "night": ("lullaby", 2), "hinata": ("healing", 3), "cake": ("kitchen", 4), "fuwa": ("healing", 4), "yuki": ("sunny", 4), "puru": ("healing", 5), "chika": ("romance", 5), "kotatsu": ("healing", 6), "toki": ("healing", 7), "tsun": ("mischief", 6), "xmas": ("snow", 8), "seiya": ("romance", 9), "nigiyaka": ("snow", 9), "hokkori": ("healing", 9), "toshikoshi": ("sunny", 9), "hatsumode": ("romance", 10), "shinyu": ("sunny", 11), "arigato": ("romance", 12), "mochi": ("march", 12)}
+               "date": ("romance", 1), "seasons": ("sunny", 1), "warm": ("snow", 2), "bye": ("romance", 2), "push": ("mischief", 2), "reply": ("lullaby", 1), "sing": ("snow", 3), "love": ("romance", 3), "peek": ("kitchen", 3), "night": ("lullaby", 2), "hinata": ("healing", 3), "cake": ("kitchen", 4), "fuwa": ("healing", 4), "yuki": ("sunny", 4), "puru": ("healing", 5), "chika": ("romance", 5), "kotatsu": ("healing", 6), "toki": ("healing", 7), "tsun": ("mischief", 6), "xmas": ("snow", 8), "seiya": ("romance", 9), "nigiyaka": ("snow", 9), "hokkori": ("healing", 9), "toshikoshi": ("sunny", 9), "hatsumode": ("romance", 10), "shinyu": ("sunny", 11), "arigato": ("romance", 12), "mochi": ("march", 12), "kakizome": ("mischief", 12)}
 CURRENT = "snow"
 
 
