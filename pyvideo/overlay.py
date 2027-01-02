@@ -338,7 +338,7 @@ def draw_credit(img, names):
 
 EFFECTS = ("shiver", "breath", "glow", "warm", "surprise", "burst", "gloom", "sweat", "tears", "sparkle",
            "phone", "pikon", "caption", "clock", "notes", "lyric", "lyricink", "porthole",
-           "onoma", "flowers", "zzz", "chill", "pinkaura")   # セリフではない演出（Line の style に指定）
+           "onoma", "flowers", "zzz", "chill", "pinkaura", "shodo")   # セリフではない演出（Line の style に指定）
 
 
 def _fade(t_in, t_out, a=0.3, b=0.4):
@@ -785,6 +785,54 @@ def draw_zzz(img, anchor, r, t, k):
     img.alpha_composite(layer)
 
 
+BRUSH_FONT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fonts", "YujiSyuku-Regular.ttf")
+_brush_cache = {}
+
+
+def brush_font(size):
+    if size not in _brush_cache:
+        _brush_cache[size] = (ImageFont.truetype(BRUSH_FONT, size) if os.path.exists(BRUSH_FONT) else font(size))
+    return _brush_cache[size]
+
+
+def shodo_rect(cam, ln, W, H):
+    """書き初めの文字を置く画面上の位置。文言は「文字@x,y,z,字の高さ,何文字目から,色」（x,y,z は1文字目の中心）"""
+    txt, _, at = ln.text.partition("@")
+    v = [p.strip() for p in at.split(",")]
+    x, y, z, h = (float(q) for q in v[:4])
+    first = int(v[4]) if len(v) > 4 else 0
+    red = len(v) > 5 and v[5] == "red"
+    a = project(cam, (x, y - h * first, z), W, H)
+    b = project(cam, (x, y - h * (first + 1), z), W, H)
+    if a is None or b is None:
+        return None
+    return txt, a, abs(b[1] - a[1]), red
+
+
+def draw_shodo(img, cam, ln, t_in, k):
+    """半紙に筆で書いた文字（縦書き）。1文字ずつ、書いたように現れる"""
+    W, H = img.size
+    r = shodo_rect(cam, ln, W, H)
+    if r is None:
+        return
+    txt, (cx, cy), step, red = r
+    if ln.text.rstrip().endswith(",done"):   # もう書いてある（カットの頭から表示）
+        t_in, k = 99.0, 1.0
+    col = (200, 40, 45) if red else (22, 18, 18)
+    f = brush_font(max(8, int(step * 0.92)))
+    layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    per = 0.75   # 1文字を書く秒数
+    for i, ch in enumerate(txt):
+        p = min(max((t_in - i * per) / (per * 0.8), 0.0), 1.0)
+        if p <= 0:
+            break
+        y = cy + step * i
+        w = f.getlength(ch)
+        d.text((cx - w / 2, y - f.size * 0.58), ch, font=f, fill=(*col, int(255 * p * k)))
+    img.alpha_composite(layer)
+
+
 def draw_effects(out, lines, heads, t_local):
     for ln in lines:
         if ln.style not in EFFECTS:
@@ -870,6 +918,15 @@ def compose(img, shot, u, t_local):
     # 演出は先に（光・色 → その上に吹き出し）。glow と warm は下に敷く
     order = {"porthole": -1, "warm": 0, "burst": 0, "sparkle": 0, "flowers": 0, "clock": 0, "onoma": 4, "glow": 1, "chill": 1, "pinkaura": 1, "phone": 3, "pikon": 4, "caption": 4}
     draw_effects(out, sorted(lines, key=lambda l: order.get(l.style, 2)), heads, t_local)
+    shodo = [ln for ln in lines if ln.style == "shodo"]
+    if shodo:
+        cam = shot.camera(u)
+        for ln in shodo:
+            draw_shodo(out, cam, ln, t_local - ln.start, _fade(t_local - ln.start, ln.end - t_local))
+            r = shodo_rect(cam, ln, W, H)
+            if r:
+                _, (cx, cy), step, _ = r
+                avoid.append(((cx - step * 0.7, cy - step * 0.7, cx + step * 0.7, cy + step * (len(r[0]) + 0.2)), 0.25))
     for ln in lines:   # もやもや雲の上には吹き出しを置かない
         if ln.style == "gloom" and ln.speaker in heads:
             (x, y), r = heads[ln.speaker]
